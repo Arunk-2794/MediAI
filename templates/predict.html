@@ -44,6 +44,26 @@
             </div>
         </div>
 
+        <!-- Multimodal Lab Report Vision Upload -->
+        <div class="lab-upload-zone" id="predict-lab-dropzone">
+            <div class="lab-upload-info">
+                <div class="lab-upload-icon"><i class="fas fa-file-medical"></i></div>
+                <div>
+                    <div style="font-weight:700; color:#0c2340; font-size:13.5px;">Upload Lab Report (Image / PDF)</div>
+                    <div style="font-size:12px; color:#475569;" id="predict-lab-status">
+                        Auto-fill Glucose, Cholesterol, BP &amp; flag abnormal markers via Gemini Vision (max 5 MB).
+                    </div>
+                </div>
+            </div>
+            <div class="lab-upload-actions">
+                <input type="file" id="predict-lab-file" accept=".png,.jpg,.jpeg,.webp,.pdf" style="display:none;">
+                <button type="button" class="btn btn-primary btn-sm" id="btn-predict-lab-upload">
+                    <i class="fas fa-cloud-upload-alt"></i> Choose Lab Report
+                </button>
+            </div>
+        </div>
+        <div id="predict-lab-markers" style="display:none;"></div>
+
         <form action="{{ url_for('predict_result') }}" method="POST" id="full-predict-form">
             <h5 class="text-primary mb-3"><i class="fas fa-user-check mr-1"></i> 1. Demographics &amp; Vitals</h5>
             <div class="row">
@@ -187,6 +207,96 @@
                 const hm = h / 100.0;
                 document.getElementById('bmi').value = (w / (hm * hm)).toFixed(1);
             }
+        });
+    }
+
+    // Lab Report Vision Analyzer (Multimodal OCR & Auto-Fill)
+    const dropzone = document.getElementById('predict-lab-dropzone');
+    const fileInput = document.getElementById('predict-lab-file');
+    const uploadBtn = document.getElementById('btn-predict-lab-upload');
+    const statusEl = document.getElementById('predict-lab-status');
+    const markersBox = document.getElementById('predict-lab-markers');
+
+    function esc(t) {
+        const d = document.createElement('div');
+        d.textContent = t == null ? '' : String(t);
+        return d.innerHTML;
+    }
+
+    async function handleLabUpload(file) {
+        if (!file) return;
+        statusEl.innerHTML = '<i class="fas fa-spinner fa-spin text-primary mr-1"></i> Extracting vitals &amp; lab markers with Gemini Vision...';
+        uploadBtn.disabled = true;
+
+        const formData = new FormData();
+        formData.append('report_file', file);
+
+        try {
+            const res = await fetch('/api/analyze_report', { method: 'POST', body: formData });
+            const data = await res.json();
+
+            if (!res.ok) {
+                statusEl.innerHTML = `<span class="text-danger font-weight-bold">${esc(data.error || 'Could not analyze report.')}</span>`;
+                markersBox.style.display = 'none';
+                return;
+            }
+
+            const vitals = data.extracted_vitals || {};
+            let filledCount = 0;
+            Object.keys(vitals).forEach(function (key) {
+                if (vitals[key] !== null && vitals[key] !== undefined && vitals[key] !== '') {
+                    const el = document.getElementById(key);
+                    if (el) {
+                        el.value = vitals[key];
+                        el.classList.remove('autofilled-flash');
+                        void el.offsetWidth;
+                        el.classList.add('autofilled-flash');
+                        filledCount++;
+                    }
+                }
+            });
+
+            statusEl.innerHTML = `<span class="text-success font-weight-bold"><i class="fas fa-check-circle mr-1"></i>Extracted ${filledCount} clinical field(s) from ${esc(file.name)}.</span>`;
+
+            const markers = data.abnormal_markers || [];
+            markersBox.style.display = 'block';
+            if (markers.length > 0) {
+                markersBox.className = 'abnormal-markers-card';
+                markersBox.innerHTML = `
+                    <div style="font-weight:700; color:#9a3412; font-size:13px;">
+                        <i class="fas fa-exclamation-triangle mr-1"></i> Abnormal Lab Markers Detected (${markers.length})
+                    </div>
+                    ${markers.map(m => `
+                        <div class="abnormal-marker-row">
+                            <strong>${esc(m.marker)}:</strong> ${esc(m.value)}
+                            <span class="text-muted">(Ref: ${esc(m.reference_range)})</span> &mdash; ${esc(m.summary)}
+                        </div>
+                    `).join('')}
+                `;
+            } else {
+                markersBox.className = 'mediai-alert alert-success mb-3';
+                markersBox.innerHTML = '<span><i class="fas fa-check-circle mr-1"></i> No abnormal out-of-range lab markers flagged in the uploaded report.</span>';
+            }
+        } catch (err) {
+            statusEl.innerHTML = '<span class="text-danger">Network error while analyzing lab report.</span>';
+        } finally {
+            uploadBtn.disabled = false;
+        }
+    }
+
+    if (uploadBtn && fileInput) {
+        uploadBtn.addEventListener('click', function () { fileInput.click(); });
+        fileInput.addEventListener('change', function () {
+            if (fileInput.files && fileInput.files[0]) handleLabUpload(fileInput.files[0]);
+        });
+    }
+    if (dropzone) {
+        dropzone.addEventListener('dragover', function (e) { e.preventDefault(); dropzone.classList.add('dragover'); });
+        dropzone.addEventListener('dragleave', function () { dropzone.classList.remove('dragover'); });
+        dropzone.addEventListener('drop', function (e) {
+            e.preventDefault();
+            dropzone.classList.remove('dragover');
+            if (e.dataTransfer?.files?.[0]) handleLabUpload(e.dataTransfer.files[0]);
         });
     }
 })();

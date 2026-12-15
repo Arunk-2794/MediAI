@@ -3,12 +3,14 @@ from database.db import (
     delete_patient_by_id,
     delete_prediction_by_id,
     fetch_all_patients,
+    fetch_audit_logs,
     fetch_patient_by_id,
     fetch_patient_predictions,
     get_connection,
     init_db,
     insert_patient,
     insert_prediction,
+    log_audit_event,
     verify_patient,
     verify_user,
 )
@@ -26,4 +28,6 @@ __all__ = [
     "insert_prediction",
     "fetch_patient_predictions",
     "delete_prediction_by_id",
+    "log_audit_event",
+    "fetch_audit_logs",
 ]

@@ -151,6 +151,44 @@
         }
     }
 
+    function buildDriversHtml(drivers) {
+        if (!drivers || drivers.length === 0) return "";
+        const maxImpact = Math.max(...drivers.map((d) => Number(d.impact || 0)), 0.01);
+        return drivers
+            .map((d) => {
+                const imp = Number(d.impact || 0);
+                const pctBar = Math.max(8, Math.round((imp / maxImpact) * 100));
+                const sign = d.direction === "increases_risk" ? "+" : "-";
+                const unitStr = d.unit ? " " + escapeHtml(d.unit) : "";
+                return `
+                    <div class="xai-driver-item">
+                        <div class="xai-driver-meta">
+                            <span>
+                                <span class="xai-driver-name">${escapeHtml(d.label)}</span>
+                                <span class="xai-driver-val">(${escapeHtml(d.value)}${unitStr})</span>
+                            </span>
+                            <span class="xai-driver-badge ${escapeHtml(d.direction)}">
+                                ${sign}${(imp * 100).toFixed(1)}%
+                            </span>
+                        </div>
+                        <div class="xai-bar-track">
+                            <div class="xai-bar-fill ${escapeHtml(d.direction)}" style="width:${pctBar}%;"></div>
+                        </div>
+                    </div>
+                `;
+            })
+            .join("");
+    }
+
+    function updateKeyRiskDrivers(drivers) {
+        const listEl = document.getElementById("xai-drivers-list");
+        if (!listEl) return;
+        const html = buildDriversHtml(drivers);
+        listEl.innerHTML =
+            html ||
+            '<div style="font-size:11.5px; color:#64748b;">Run Quick Risk Check to compute SHAP feature drivers.</div>';
+    }
+
     function appendUserMessage(text) {
         const wrapper = document.createElement("div");
         wrapper.className = "chat-msg user";
@@ -547,6 +585,9 @@
                 if (data.diagnostic_insights) {
                     updateDiagnosticNetwork(data.diagnostic_insights);
                 }
+                if (data.key_risk_drivers) {
+                    updateKeyRiskDrivers(data.key_risk_drivers);
+                }
                 if (data.recommended_specialist) {
                     updateSpecialistTarget(data.recommended_specialist);
                 }
@@ -557,13 +598,17 @@
                         data.prediction === "Healthy"
                             ? "mediai-alert alert-success"
                             : "mediai-alert alert-warning";
+                    const driversHtml = buildDriversHtml(data.key_risk_drivers || []);
                     mlResultBox.innerHTML = `
-                        <div>
-                            <strong>ML Prediction: ${escapeHtml(data.prediction)}</strong>
-                            (Confidence: ${escapeHtml(data.risk_score)}%) &mdash;
-                            Recommended Specialist: <strong>${escapeHtml(
-                                data.recommended_specialist
-                            )}</strong>
+                        <div style="width:100%;">
+                            <div>
+                                <strong>ML Prediction: ${escapeHtml(data.prediction)}</strong>
+                                (Confidence: ${escapeHtml(data.risk_score)}%) &mdash;
+                                Recommended Specialist: <strong>${escapeHtml(
+                                    data.recommended_specialist
+                                )}</strong>
+                            </div>
+                            ${driversHtml ? `<div class="xai-drivers-section">${driversHtml}</div>` : ""}
                         </div>
                     `;
                 }
@@ -575,6 +620,133 @@
                 }
             } finally {
                 if (submitBtn) submitBtn.disabled = false;
+            }
+        });
+    }
+
+    // Lab Report Vision Upload inside ML Modal
+    const modalLabDrop = document.getElementById("modal-lab-dropzone");
+    const modalLabFile = document.getElementById("modal-lab-file");
+    const modalLabBtn = document.getElementById("btn-modal-lab-upload");
+    const modalLabStatus = document.getElementById("modal-lab-status");
+    const modalLabMarkers = document.getElementById("modal-lab-markers");
+
+    const MODAL_FIELD_MAP = {
+        age: "ml-age",
+        gender: "ml-gender",
+        bmi: "ml-bmi",
+        bp_sys: "ml-bp-sys",
+        bp_dia: "ml-bp-dia",
+        glucose: "ml-glucose",
+        chol: "ml-chol",
+        smoking: "ml-smoking",
+        alcohol: "ml-alcohol",
+        activity: "ml-activity",
+        diet: "ml-diet",
+        sleep: "ml-sleep",
+        family_history: "ml-history",
+    };
+
+    async function handleModalLabUpload(file) {
+        if (!file || !modalLabStatus) return;
+        modalLabStatus.innerHTML =
+            '<i class="fas fa-spinner fa-spin text-primary mr-1"></i> Analyzing lab report...';
+        if (modalLabBtn) modalLabBtn.disabled = true;
+
+        const formData = new FormData();
+        formData.append("report_file", file);
+
+        try {
+            const res = await fetch("/api/analyze_report", {
+                method: "POST",
+                body: formData,
+            });
+            const data = await res.json();
+
+            if (!res.ok) {
+                modalLabStatus.innerHTML = `<span class="text-danger">${escapeHtml(
+                    data.error || "Unable to extract report."
+                )}</span>`;
+                if (modalLabMarkers) modalLabMarkers.style.display = "none";
+                return;
+            }
+
+            const vitals = data.extracted_vitals || {};
+            let filled = 0;
+            Object.keys(vitals).forEach(function (k) {
+                const targetId = MODAL_FIELD_MAP[k];
+                const el = targetId ? document.getElementById(targetId) : null;
+                if (el && vitals[k] !== null && vitals[k] !== undefined && vitals[k] !== "") {
+                    el.value = vitals[k];
+                    el.classList.remove("autofilled-flash");
+                    void el.offsetWidth;
+                    el.classList.add("autofilled-flash");
+                    filled++;
+                }
+            });
+
+            modalLabStatus.innerHTML = `<span class="text-success font-weight-bold"><i class="fas fa-check-circle mr-1"></i>Auto-filled ${filled} field(s) from ${escapeHtml(
+                file.name
+            )}.</span>`;
+
+            const markers = data.abnormal_markers || [];
+            if (modalLabMarkers) {
+                modalLabMarkers.style.display = "block";
+                if (markers.length > 0) {
+                    modalLabMarkers.className = "abnormal-markers-card";
+                    modalLabMarkers.innerHTML = `
+                        <div style="font-weight:700; color:#9a3412; font-size:12px;">
+                            <i class="fas fa-exclamation-triangle mr-1"></i> Abnormal Markers (${markers.length})
+                        </div>
+                        ${markers
+                            .map(
+                                (m) => `
+                            <div class="abnormal-marker-row">
+                                <strong>${escapeHtml(m.marker)}:</strong> ${escapeHtml(m.value)}
+                                <span class="text-muted">(Ref: ${escapeHtml(
+                                    m.reference_range
+                                )})</span> &mdash; ${escapeHtml(m.summary)}
+                            </div>`
+                            )
+                            .join("")}
+                    `;
+                } else {
+                    modalLabMarkers.className = "mediai-alert alert-success mb-2";
+                    modalLabMarkers.innerHTML =
+                        '<span><i class="fas fa-check-circle mr-1"></i> No abnormal markers flagged.</span>';
+                }
+            }
+        } catch (err) {
+            modalLabStatus.innerHTML =
+                '<span class="text-danger">Network error while analyzing report.</span>';
+        } finally {
+            if (modalLabBtn) modalLabBtn.disabled = false;
+        }
+    }
+
+    if (modalLabBtn && modalLabFile) {
+        modalLabBtn.addEventListener("click", function () {
+            modalLabFile.click();
+        });
+        modalLabFile.addEventListener("change", function () {
+            if (modalLabFile.files && modalLabFile.files[0]) {
+                handleModalLabUpload(modalLabFile.files[0]);
+            }
+        });
+    }
+    if (modalLabDrop) {
+        modalLabDrop.addEventListener("dragover", function (e) {
+            e.preventDefault();
+            modalLabDrop.classList.add("dragover");
+        });
+        modalLabDrop.addEventListener("dragleave", function () {
+            modalLabDrop.classList.remove("dragover");
+        });
+        modalLabDrop.addEventListener("drop", function (e) {
+            e.preventDefault();
+            modalLabDrop.classList.remove("dragover");
+            if (e.dataTransfer?.files?.[0]) {
+                handleModalLabUpload(e.dataTransfer.files[0]);
             }
         });
     }

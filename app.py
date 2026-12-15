@@ -3,6 +3,8 @@ import os
 import re
 
 from flask import Flask, flash, jsonify, redirect, render_template, request, session, url_for
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
 import joblib
 import pandas as pd
 
@@ -13,8 +15,14 @@ try:
 except ImportError:
     pass
 
-from database.db import init_db
-from llm_assistant import analyze_symptoms, get_specialist_for_disease, load_guidelines
+from database.db import init_db, log_audit_event
+from llm_assistant import (
+    analyze_symptoms,
+    extract_vitals_from_report,
+    get_specialist_for_disease,
+    load_guidelines,
+)
+from ml.explainer import explain_prediction, init_explainer
 from utils import (
     add_patient as add_patient_data,
     get_doctor_search_options,
@@ -30,7 +38,36 @@ from utils import (
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY", os.urandom(24))
+app.secret_key = (
+    os.environ.get("SECRET_KEY")
+    or os.environ.get("FLASK_SECRET_KEY")
+    or os.urandom(24)
+)
+
+limiter = Limiter(
+    key_func=get_remote_address,
+    app=app,
+    storage_uri="memory://",
+)
+
+
+@app.after_request
+def add_security_headers(response):
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "SAMEORIGIN"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    return response
+
+
+@app.errorhandler(429)
+def handle_rate_limit_exceeded(e):
+    if request.path.startswith("/api/"):
+        return jsonify({
+            "status": "error",
+            "message": "Rate limit exceeded. Please wait and try again.",
+        }), 429
+    flash("Too many requests. Please wait a moment and try again.", "danger")
+    return render_template("login.html"), 429
 
 # Initialize SQLite database & migrate any existing CSV records idempotently
 init_db()
@@ -51,6 +88,7 @@ def load_models():
         unified_model = joblib.load(path_model)
         unified_scaler = joblib.load(path_scaler)
         unified_encoders = joblib.load(path_encoders)
+        init_explainer(unified_model)
         print("Unified Model Loaded Successfully.")
     else:
         print("Unified Model not found. Please train models first.")
@@ -199,6 +237,7 @@ def _get_workspace_context():
         "recommended_specialist": recommended_specialist,
         "latest_urgency": latest_urgency,
         "diagnostic_insights": diagnostic_insights,
+        "key_risk_drivers": session.get("key_risk_drivers", []),
         "appointments": session.get("appointments", []),
     }
 
@@ -291,6 +330,25 @@ def _run_unified_prediction(data):
     max_prob = float(max(probabilities))
     risk_score = round(max_prob * 100, 2)
 
+    raw_values = {
+        "Age": int(age) if age.is_integer() else age,
+        "Gender": gender,
+        "BMI": round(bmi, 1),
+        "BloodPressure_Systolic": int(bp_sys),
+        "BloodPressure_Diastolic": int(bp_dia),
+        "Glucose_Fasting_mg_dL": int(glucose),
+        "Cholesterol_Total_mg_dL": int(chol),
+        "Smoking": smoking,
+        "AlcoholIntake": alcohol,
+        "PhysicalActivity": activity,
+        "DietQuality": diet,
+        "SleepHours": sleep,
+        "FamilyHistory": data["family_history"],
+    }
+    key_risk_drivers = explain_prediction(
+        features_scaled, raw_values, feature_cols, classes, prediction, top_k=4
+    )
+
     recommended_specialist = get_specialist_for_disease(prediction)
 
     if session.get("usertype") == "patient" and session.get("patient_id"):
@@ -333,6 +391,7 @@ def _run_unified_prediction(data):
         },
     }
     session["diagnostic_insights"] = diagnostic_insights
+    session["key_risk_drivers"] = key_risk_drivers
 
     return {
         "prediction": prediction,
@@ -341,6 +400,7 @@ def _run_unified_prediction(data):
         "class_probabilities": class_probs,
         "recommended_specialist": recommended_specialist,
         "diagnostic_insights": diagnostic_insights,
+        "key_risk_drivers": key_risk_drivers,
     }
 
 
@@ -370,6 +430,7 @@ def home():
 
 
 @app.route("/api/chat", methods=["POST"])
+@limiter.limit("20 per minute")
 def api_chat():
     payload = request.get_json(silent=True) or {}
     message = str(payload.get("message", "")).strip()
@@ -428,6 +489,7 @@ def api_chat_reset():
 
 
 @app.route("/api/predict", methods=["POST"])
+@limiter.limit("30 per minute")
 def api_predict():
     if unified_model is None:
         return jsonify({"error": "Unified ML model is not loaded."}), 503
@@ -462,6 +524,58 @@ def api_predict():
         return jsonify({"error": f"Error processing prediction: {str(exc)}"}), 400
 
 
+MAX_REPORT_BYTES = 5 * 1024 * 1024  # 5 MB in-memory limit
+ALLOWED_REPORT_MIMES = {
+    "png": "image/png",
+    "jpg": "image/jpeg",
+    "jpeg": "image/jpeg",
+    "webp": "image/webp",
+    "pdf": "application/pdf",
+}
+
+
+@app.route("/api/analyze_report", methods=["POST"])
+@limiter.limit("10 per minute")
+def api_analyze_report():
+    if "report_file" not in request.files:
+        return jsonify({"error": "No report_file field found in upload."}), 400
+
+    report_file = request.files["report_file"]
+    filename = (report_file.filename or "").strip()
+    if not filename or "." not in filename:
+        return jsonify({"error": "Please select a valid PNG, JPG, WEBP, or PDF lab report."}), 400
+
+    ext = filename.rsplit(".", 1)[-1].lower()
+    if ext not in ALLOWED_REPORT_MIMES:
+        return jsonify({"error": f"Unsupported file type '.{ext}'. Allowed: PNG, JPG, JPEG, WEBP, PDF."}), 400
+
+    # Read strictly in memory (up to 5 MB + 1 byte) without writing sensitive files to disk
+    file_bytes = report_file.read(MAX_REPORT_BYTES + 1)
+    if not file_bytes:
+        return jsonify({"error": "Uploaded file is empty."}), 400
+    if len(file_bytes) > MAX_REPORT_BYTES:
+        return jsonify({"error": "File exceeds the 5 MB size limit."}), 413
+
+    actor_type = session.get("usertype", "guest")
+    actor_id = session.get("patient_id") or session.get("username") or "guest"
+    log_audit_event(
+        actor_type,
+        str(actor_id),
+        "ANALYZE_LAB_REPORT",
+        target_id=filename,
+        ip_address=request.remote_addr,
+    )
+
+    mime_type = ALLOWED_REPORT_MIMES[ext]
+    result = extract_vitals_from_report(file_bytes, mime_type)
+
+    if "error" in result:
+        status_code = int(result.pop("status_code", 422))
+        return jsonify(result), status_code
+
+    return jsonify(result), 200
+
+
 @app.route("/generate_report")
 def generate_report():
     ctx = _get_workspace_context()
@@ -482,6 +596,7 @@ def health_check():
 
 
 @app.route("/login", methods=["GET", "POST"])
+@limiter.limit("10 per minute", methods=["POST"])
 def login():
     if request.method == "POST":
         username = request.form["username"]
@@ -495,9 +610,22 @@ def login():
                 session["usertype"] = "patient"
                 session["username"] = patient["Name"]
                 session["patient_id"] = patient["Patient ID"]
+                log_audit_event(
+                    "patient",
+                    patient["Patient ID"],
+                    "LOGIN_SUCCESS",
+                    target_id=patient["Patient ID"],
+                    ip_address=request.remote_addr,
+                )
                 flash(f'Welcome back, {patient["Name"]}!', "success")
                 return redirect(url_for("patient_dashboard"))
             else:
+                log_audit_event(
+                    "patient",
+                    username,
+                    "LOGIN_FAILED",
+                    ip_address=request.remote_addr,
+                )
                 flash("Invalid Patient ID or Contact Number.", "danger")
         else:
             name = login_user(username, password)
@@ -505,9 +633,22 @@ def login():
                 session["logged_in"] = True
                 session["usertype"] = "admin"
                 session["username"] = name
+                log_audit_event(
+                    "admin",
+                    username,
+                    "LOGIN_SUCCESS",
+                    target_id=username,
+                    ip_address=request.remote_addr,
+                )
                 flash("Admin Login successful!", "success")
                 return redirect(url_for("dashboard"))
             else:
+                log_audit_event(
+                    "admin",
+                    username,
+                    "LOGIN_FAILED",
+                    ip_address=request.remote_addr,
+                )
                 flash("Invalid Admin credentials.", "danger")
 
     return render_template("login.html")
@@ -538,6 +679,13 @@ def register():
         }
 
         add_patient_data(patient_data)
+        log_audit_event(
+            "patient",
+            new_id,
+            "PATIENT_REGISTERED",
+            target_id=new_id,
+            ip_address=request.remote_addr,
+        )
         flash(
             f"Account created successfully! Your Patient ID is {new_id}. Please login with this ID and your Contact Number.",
             "success",
@@ -567,9 +715,23 @@ def patient_dashboard():
 @app.route("/patient_records/<patient_id>")
 def view_patient_records(patient_id):
     if not session.get("logged_in") or session.get("usertype") != "admin":
+        log_audit_event(
+            session.get("usertype", "anonymous"),
+            str(session.get("username") or "unknown"),
+            "UNAUTHORIZED_RECORD_ACCESS",
+            target_id=patient_id,
+            ip_address=request.remote_addr,
+        )
         flash("Unauthorized access.", "danger")
         return redirect(url_for("login"))
 
+    log_audit_event(
+        "admin",
+        str(session.get("username") or "admin"),
+        "VIEW_PATIENT_RECORD",
+        target_id=patient_id,
+        ip_address=request.remote_addr,
+    )
     patient = get_patient_by_id(patient_id)
     history = get_patient_history(patient_id)
 
@@ -638,6 +800,7 @@ def predict_result():
             probability=result["probability"],
             recommended_specialist=result["recommended_specialist"],
             class_probabilities=result["class_probabilities"],
+            key_risk_drivers=result["key_risk_drivers"],
             disease="Unified Analysis",
         )
     except Exception as e:

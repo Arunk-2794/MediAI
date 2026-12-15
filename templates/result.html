@@ -69,6 +69,45 @@
                     </div>
                 </div>
 
+                {% if key_risk_drivers %}
+                <div class="card mt-3 mb-0">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-center mb-3" style="flex-wrap:wrap; gap:8px;">
+                            <h5 class="text-primary font-weight-bold mb-0">
+                                <i class="fas fa-microscope mr-1"></i> Key Risk Drivers (SHAP Explainable AI)
+                            </h5>
+                            <span class="badge badge-info">Top {{ key_risk_drivers|length }} Feature Contributions</span>
+                        </div>
+                        <div class="row">
+                            {% set max_imp = (key_risk_drivers | map(attribute='impact') | max) or 0.01 %}
+                            {% for driver in key_risk_drivers %}
+                            <div class="col-md-6 mb-3">
+                                <div class="xai-driver-item" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:10px 12px;">
+                                    <div class="xai-driver-meta">
+                                        <span>
+                                            <span class="xai-driver-name">{{ driver.label }}</span>
+                                            <span class="xai-driver-val">({{ driver.value }}{% if driver.unit %} {{ driver.unit }}{% endif %})</span>
+                                        </span>
+                                        <span class="xai-driver-badge {{ driver.direction }}">
+                                            {% if driver.direction == 'increases_risk' %}
+                                                +{{ (driver.impact * 100)|round(1) }}% Risk
+                                            {% else %}
+                                                -{{ (driver.impact * 100)|round(1) }}% Protective
+                                            {% endif %}
+                                        </span>
+                                    </div>
+                                    <div class="xai-bar-track">
+                                        <div class="xai-bar-fill {{ driver.direction }}"
+                                             style="width: {{ ((driver.impact / max_imp) * 100)|round(0)|int if max_imp > 0 else 20 }}%;"></div>
+                                    </div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
+
             </div>
         </div>
     </div>

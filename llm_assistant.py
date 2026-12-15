@@ -484,3 +484,206 @@ def analyze_symptoms(
         "source": source,
         "diagnostic_insights": insights,
     }
+
+
+SUPPORTED_REPORT_MIMES = {
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "application/pdf",
+}
+
+REPORT_VITAL_KEYS = (
+    "age",
+    "gender",
+    "bmi",
+    "bp_sys",
+    "bp_dia",
+    "glucose",
+    "chol",
+    "smoking",
+    "alcohol",
+    "activity",
+    "diet",
+    "sleep",
+    "family_history",
+)
+
+NUMERIC_VITAL_KEYS = {"age", "bmi", "bp_sys", "bp_dia", "glucose", "chol", "sleep"}
+
+ALLOWED_CATEGORICAL_VALUES = {
+    "gender": {"Male", "Female"},
+    "smoking": {"Never", "Former", "Current"},
+    "alcohol": {"None", "Moderate", "High"},
+    "activity": {"Low", "Moderate", "High"},
+    "diet": {"Good", "Poor"},
+    "family_history": {
+        "None",
+        "Diabetes",
+        "Hypertension",
+        "HeartDisease",
+        "Stroke",
+        "KidneyDisease",
+        "LiverDisease",
+        "Asthma",
+        "Multiple",
+    },
+}
+
+
+def _empty_vitals_dict() -> dict[str, Any]:
+    return {k: None for k in REPORT_VITAL_KEYS}
+
+
+def _validate_lab_report_payload(payload: Any) -> dict[str, Any] | None:
+    """Validate and normalize multimodal lab extraction JSON."""
+    if not isinstance(payload, dict):
+        return None
+
+    raw_vitals = payload.get("extracted_vitals")
+    if not isinstance(raw_vitals, dict):
+        return None
+
+    clean_vitals = _empty_vitals_dict()
+    for key in REPORT_VITAL_KEYS:
+        val = raw_vitals.get(key)
+        if val is None or val == "":
+            clean_vitals[key] = None
+            continue
+
+        if key in NUMERIC_VITAL_KEYS:
+            try:
+                num = float(val)
+                clean_vitals[key] = int(num) if key in {"age", "bp_sys", "bp_dia", "glucose", "chol"} else round(num, 1)
+            except (TypeError, ValueError):
+                clean_vitals[key] = None
+        else:
+            sval = str(val).strip()
+            allowed = ALLOWED_CATEGORICAL_VALUES.get(key, set())
+            matched = next((opt for opt in allowed if opt.lower() == sval.lower()), None)
+            clean_vitals[key] = matched
+
+    raw_markers = payload.get("abnormal_markers", [])
+    clean_markers: list[dict[str, str]] = []
+    if isinstance(raw_markers, list):
+        for item in raw_markers[:10]:
+            if not isinstance(item, dict):
+                continue
+            marker = str(item.get("marker", "")).strip()
+            value = str(item.get("value", "")).strip()
+            ref_range = str(item.get("reference_range", "")).strip()
+            summary = str(item.get("summary", "")).strip()
+            if marker and value:
+                clean_markers.append(
+                    {
+                        "marker": marker,
+                        "value": value,
+                        "reference_range": ref_range or "See lab reference",
+                        "summary": summary or "Outside standard reference interval.",
+                    }
+                )
+
+    return {
+        "extracted_vitals": clean_vitals,
+        "abnormal_markers": clean_markers,
+    }
+
+
+def extract_vitals_from_report(file_bytes: bytes, mime_type: str) -> dict[str, Any]:
+    """Extract structured vitals and abnormal lab markers from an image or PDF lab report."""
+    if not file_bytes:
+        return {
+            "error": "Uploaded lab report file is empty.",
+            "status_code": 400,
+            "extracted_vitals": _empty_vitals_dict(),
+            "abnormal_markers": [],
+        }
+
+    norm_mime = (mime_type or "").lower().strip()
+    if norm_mime == "image/jpg":
+        norm_mime = "image/jpeg"
+
+    if norm_mime not in SUPPORTED_REPORT_MIMES:
+        return {
+            "error": f"Unsupported file type: {mime_type}. Allowed types: PNG, JPG, WEBP, PDF.",
+            "status_code": 400,
+            "extracted_vitals": _empty_vitals_dict(),
+            "abnormal_markers": [],
+        }
+
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not api_key or not HAS_GENAI:
+        return {
+            "error": (
+                "Gemini Vision is unavailable because GEMINI_API_KEY is not configured. "
+                "Please set GEMINI_API_KEY in .env or enter values manually."
+            ),
+            "status_code": 503,
+            "extracted_vitals": _empty_vitals_dict(),
+            "abnormal_markers": [],
+        }
+
+    model_name = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+
+    prompt = (
+        "You are a clinical OCR and lab report extraction assistant. "
+        "Analyze the attached medical lab report (image or PDF) and extract patient vitals, "
+        "demographics, lab markers, and any out-of-range/abnormal results.\n\n"
+        "Respond ONLY with a valid JSON object matching this exact schema:\n"
+        "{\n"
+        '  "extracted_vitals": {\n'
+        '    "age": number | null,\n'
+        '    "gender": "Male" | "Female" | null,\n'
+        '    "bmi": number | null,\n'
+        '    "bp_sys": number | null,\n'
+        '    "bp_dia": number | null,\n'
+        '    "glucose": number | null,\n'
+        '    "chol": number | null,\n'
+        '    "smoking": "Never" | "Former" | "Current" | null,\n'
+        '    "alcohol": "None" | "Moderate" | "High" | null,\n'
+        '    "activity": "Low" | "Moderate" | "High" | null,\n'
+        '    "diet": "Good" | "Poor" | null,\n'
+        '    "sleep": number | null,\n'
+        '    "family_history": "None" | "Diabetes" | "Hypertension" | "HeartDisease" | "Stroke" | "KidneyDisease" | "LiverDisease" | "Asthma" | "Multiple" | null\n'
+        "  },\n"
+        '  "abnormal_markers": [\n'
+        '    {\n'
+        '      "marker": "Lab test name",\n'
+        '      "value": "Measured value with unit",\n'
+        '      "reference_range": "Standard reference range",\n'
+        '      "summary": "Plain-language explanation of why it is flagged"\n'
+        "    }\n"
+        "  ]\n"
+        "}\n"
+        "Rules: Use null for any field not clearly shown in the report. "
+        "Convert fasting glucose and total cholesterol to mg/dL if shown in mmol/L."
+    )
+
+    try:
+        client = genai.Client(api_key=api_key)
+        doc_part = types.Part.from_bytes(data=file_bytes, mime_type=norm_mime)
+        response = client.models.generate_content(
+            model=model_name,
+            contents=[doc_part, prompt],
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                temperature=0.1,
+            ),
+        )
+        raw = getattr(response, "text", None)
+        if not raw:
+            raise ValueError("Empty response from Gemini Vision")
+
+        parsed = json.loads(_strip_json_fences(raw))
+        cleaned = _validate_lab_report_payload(parsed)
+        if cleaned is None:
+            raise ValueError("Extracted JSON failed schema validation")
+
+        return cleaned
+    except Exception as exc:
+        return {
+            "error": f"Unable to parse lab report via Gemini Vision: {str(exc)}",
+            "status_code": 422,
+            "extracted_vitals": _empty_vitals_dict(),
+            "abnormal_markers": [],
+        }

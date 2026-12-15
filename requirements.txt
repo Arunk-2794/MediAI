@@ -9,3 +9,7 @@ plotly==5.19.0
 gunicorn==21.2.0
 google-genai>=1.0.0
 python-dotenv>=1.0.0
+shap>=0.45.0
+cryptography>=42.0.0
+Flask-Limiter>=3.5.0
+pytest>=8.0.0

@@ -5,6 +5,7 @@ SQLite database layer and idempotent CSV-to-SQLite migration for MediAI.
 from __future__ import annotations
 
 from datetime import datetime
+import hmac
 import os
 import sqlite3
 from typing import Any
@@ -12,17 +13,29 @@ from typing import Any
 import pandas as pd
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from database.crypto import decrypt_pii, encrypt_pii, is_encrypted
+
 DB_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_DIR = os.path.dirname(DB_DIR)
-DB_PATH = os.path.join(DB_DIR, "mediai.db")
+DB_PATH = os.environ.get("MEDIAI_DB_PATH") or os.path.join(DB_DIR, "mediai.db")
 SCHEMA_PATH = os.path.join(DB_DIR, "schema.sql")
 DATA_DIR = os.path.join(PROJECT_DIR, "data")
 
 
+def get_db_path(db_path: str | None = None) -> str:
+    """Resolve active SQLite database path, honoring MEDIAI_DB_PATH env override."""
+    if db_path:
+        return db_path
+    env_path = os.environ.get("MEDIAI_DB_PATH", "").strip()
+    return env_path or DB_PATH
+
+
 def get_connection(db_path: str | None = None) -> sqlite3.Connection:
     """Open a SQLite connection with foreign keys enforced and Row factory enabled."""
-    target_path = db_path or DB_PATH
-    os.makedirs(os.path.dirname(target_path), exist_ok=True)
+    target_path = get_db_path(db_path)
+    parent_dir = os.path.dirname(os.path.abspath(target_path))
+    if parent_dir:
+        os.makedirs(parent_dir, exist_ok=True)
     conn = sqlite3.connect(target_path, timeout=15)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
@@ -95,11 +108,30 @@ def _migrate_patients(conn: sqlite3.Connection) -> None:
                 _parse_int_or_none(row.get("Age", "")),
                 str(row.get("Gender", "")).strip(),
                 str(row.get("Blood Group", "")).strip(),
-                _clean_id(row.get("Contact", "")),
+                encrypt_pii(_clean_id(row.get("Contact", ""))),
                 str(row.get("City/Village", "")).strip(),
-                str(row.get("Medical History", "")).strip(),
+                encrypt_pii(str(row.get("Medical History", "")).strip()),
             ),
         )
+
+
+def _encrypt_legacy_patient_rows(conn: sqlite3.Connection) -> None:
+    """Encrypt any existing unencrypted contact/medical_history rows in patients."""
+    rows = conn.execute(
+        "SELECT patient_id, contact, medical_history FROM patients"
+    ).fetchall()
+    for row in rows:
+        raw_contact = row["contact"] or ""
+        raw_history = row["medical_history"] or ""
+        if not is_encrypted(raw_contact) or not is_encrypted(raw_history):
+            conn.execute(
+                "UPDATE patients SET contact = ?, medical_history = ? WHERE patient_id = ?",
+                (
+                    encrypt_pii(_clean_id(raw_contact)) if not is_encrypted(raw_contact) else raw_contact,
+                    encrypt_pii(raw_history) if not is_encrypted(raw_history) else raw_history,
+                    row["patient_id"],
+                ),
+            )
 
 
 def _migrate_history(conn: sqlite3.Connection) -> None:
@@ -161,6 +193,7 @@ def init_db(db_path: str | None = None, migrate_csv: bool = True) -> None:
             _migrate_users(conn)
             _migrate_patients(conn)
             _migrate_history(conn)
+        _encrypt_legacy_patient_rows(conn)
         conn.commit()
     finally:
         conn.close()
@@ -188,28 +221,31 @@ def _row_to_patient_dict(row: sqlite3.Row) -> dict[str, Any]:
         "Age": row["age"] if row["age"] is not None else "",
         "Gender": row["gender"] or "",
         "Blood Group": row["blood_group"] or "",
-        "Contact": row["contact"] or "",
+        "Contact": decrypt_pii(row["contact"]),
         "City/Village": row["city_village"] or "",
-        "Medical History": row["medical_history"] or "",
+        "Medical History": decrypt_pii(row["medical_history"]),
     }
 
 
 def verify_patient(identifier: str, contact: str) -> dict[str, Any] | None:
-    """Authenticate a patient by Patient ID or case-insensitive Name + Contact."""
+    """Authenticate a patient by Patient ID or case-insensitive Name + decrypted Contact."""
     ident = _clean_id(identifier)
     phone = _clean_id(contact)
     conn = get_connection()
     try:
-        row = conn.execute(
+        rows = conn.execute(
             """
             SELECT patient_id, name, age, gender, blood_group, contact, city_village, medical_history
             FROM patients
-            WHERE (patient_id = ? OR LOWER(name) = LOWER(?)) AND contact = ?
-            LIMIT 1
+            WHERE patient_id = ? OR LOWER(name) = LOWER(?)
             """,
-            (ident, ident, phone),
-        ).fetchone()
-        return _row_to_patient_dict(row) if row else None
+            (ident, ident),
+        ).fetchall()
+        for row in rows:
+            decrypted_contact = _clean_id(decrypt_pii(row["contact"]))
+            if phone and hmac.compare_digest(decrypted_contact, phone):
+                return _row_to_patient_dict(row)
+        return None
     finally:
         conn.close()
 
@@ -246,9 +282,9 @@ def insert_patient(patient_data: dict[str, Any]) -> bool:
                 _parse_int_or_none(patient_data.get("Age", "")),
                 str(patient_data.get("Gender", "")).strip(),
                 str(patient_data.get("Blood Group", "")).strip(),
-                _clean_id(patient_data.get("Contact", "")),
+                encrypt_pii(_clean_id(patient_data.get("Contact", ""))),
                 str(patient_data.get("City/Village", "")).strip(),
-                str(patient_data.get("Medical History", "")).strip(),
+                encrypt_pii(str(patient_data.get("Medical History", "")).strip()),
             ),
         )
         conn.commit()
@@ -357,5 +393,52 @@ def delete_prediction_by_id(prediction_id: int) -> bool:
         cur = conn.execute("DELETE FROM predictions WHERE id = ?", (int(prediction_id),))
         conn.commit()
         return cur.rowcount > 0
+    finally:
+        conn.close()
+
+
+def log_audit_event(
+    actor_type: str | None,
+    actor_id: str | None,
+    action: str,
+    target_id: str | None = None,
+    ip_address: str | None = None,
+) -> int:
+    """Append an immutable security audit log event to SQLite."""
+    conn = get_connection()
+    try:
+        cur = conn.execute(
+            """
+            INSERT INTO audit_logs (actor_type, actor_id, action, target_id, ip_address)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (
+                str(actor_type or "").strip() or None,
+                str(actor_id or "").strip() or None,
+                str(action).strip(),
+                str(target_id).strip() if target_id is not None else None,
+                str(ip_address or "").strip() or None,
+            ),
+        )
+        conn.commit()
+        return int(cur.lastrowid)
+    finally:
+        conn.close()
+
+
+def fetch_audit_logs(limit: int = 50) -> list[dict[str, Any]]:
+    """Return recent security audit log records (newest first)."""
+    conn = get_connection()
+    try:
+        rows = conn.execute(
+            """
+            SELECT id, actor_type, actor_id, action, target_id, ip_address, created_at
+            FROM audit_logs
+            ORDER BY id DESC
+            LIMIT ?
+            """,
+            (int(limit),),
+        ).fetchall()
+        return [dict(r) for r in rows]
     finally:
         conn.close()

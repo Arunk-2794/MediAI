@@ -1715,3 +1715,181 @@ a:hover {
     display: inline-flex;
   }
 }
+
+
+/* ==========================================================================
+   SHAP Explainable AI (Key Risk Drivers)
+   ========================================================================== */
+
+.xai-drivers-section {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-light);
+}
+
+.xai-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.xai-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--brand-navy);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.xai-driver-item {
+  margin-bottom: 7px;
+}
+
+.xai-driver-item:last-child {
+  margin-bottom: 0;
+}
+
+.xai-driver-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11.5px;
+  margin-bottom: 3px;
+  gap: 6px;
+}
+
+.xai-driver-name {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.xai-driver-val {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.xai-driver-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: var(--radius-full);
+  white-space: nowrap;
+}
+
+.xai-driver-badge.increases_risk {
+  background: var(--status-danger-bg);
+  color: #991b1b;
+}
+
+.xai-driver-badge.decreases_risk {
+  background: var(--status-success-bg);
+  color: #065f46;
+}
+
+.xai-bar-track {
+  width: 100%;
+  height: 6px;
+  background: #e2e8f0;
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+
+.xai-bar-fill {
+  height: 100%;
+  border-radius: var(--radius-full);
+  transition: width 0.3s ease;
+}
+
+.xai-bar-fill.increases_risk {
+  background: linear-gradient(90deg, #f97316, #ef4444);
+}
+
+.xai-bar-fill.decreases_risk {
+  background: linear-gradient(90deg, #14b8a6, #10b981);
+}
+
+
+/* ==========================================================================
+   Multimodal Lab Report Vision Analyzer UI
+   ========================================================================== */
+
+.lab-upload-zone {
+  border: 2px dashed #93c5fd;
+  background: linear-gradient(135deg, #f8fbff 0%, #f0f9ff 100%);
+  border-radius: var(--radius-md);
+  padding: 14px 18px;
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.lab-upload-zone.dragover {
+  border-color: var(--brand-blue);
+  background: #e0f2fe;
+}
+
+.lab-upload-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.lab-upload-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: #dbeafe;
+  color: var(--brand-blue);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  flex-shrink: 0;
+}
+
+.lab-upload-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.autofilled-flash {
+  animation: autofillPulse 2.4s ease;
+  border-color: #0d9488 !important;
+  box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.22) !important;
+}
+
+@keyframes autofillPulse {
+  0% {
+    background-color: #ccfbf1;
+  }
+  100% {
+    background-color: #ffffff;
+  }
+}
+
+.abnormal-markers-card {
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  border-left: 4px solid #ea580c;
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  margin-bottom: 16px;
+}
+
+.abnormal-marker-row {
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: #ffffff;
+  border: 1px solid #ffedd5;
+  margin-top: 6px;
+  font-size: 12.5px;
+}
