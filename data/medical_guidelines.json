@@ -1,0 +1,328 @@
+{
+  "standard_disclaimer": "MediAI provides informational clinical decision support and does not replace a licensed physician's diagnosis or emergency medical care. If you experience severe or worsening symptoms, seek immediate emergency attention.",
+  "red_flag_indicators": [
+    {
+      "pattern": "chest pain",
+      "alert": "Chest pain or pressure can indicate an acute cardiac event (such as myocardial infarction). Seek emergency medical care immediately."
+    },
+    {
+      "pattern": "crushing pain",
+      "alert": "Crushing chest or upper body pain requires immediate emergency evaluation (call emergency services)."
+    },
+    {
+      "pattern": "shortness of breath",
+      "alert": "Acute shortness of breath or difficulty breathing warrants urgent clinical or emergency assessment."
+    },
+    {
+      "pattern": "difficulty breathing",
+      "alert": "Labored or rapidly worsening breathing requires immediate emergency care."
+    },
+    {
+      "pattern": "slurred speech",
+      "alert": "Sudden slurred speech, facial drooping, or unilateral weakness may indicate an acute stroke—seek emergency care immediately."
+    },
+    {
+      "pattern": "facial drooping",
+      "alert": "Facial drooping is a primary FAST stroke warning sign—call emergency services immediately."
+    },
+    {
+      "pattern": "loss of consciousness",
+      "alert": "Syncope or loss of consciousness requires urgent emergency medical evaluation."
+    },
+    {
+      "pattern": "fainting",
+      "alert": "Unexplained fainting should be evaluated promptly to rule out cardiac or neurological causes."
+    },
+    {
+      "pattern": "blue lips",
+      "alert": "Cyanosis (bluish lips or fingertips) indicates severe hypoxemia—seek emergency care immediately."
+    },
+    {
+      "pattern": "coughing up blood",
+      "alert": "Hemoptysis (coughing up blood) requires urgent medical evaluation."
+    },
+    {
+      "pattern": "high fever",
+      "alert": "Sustained high fever (>103°F / 39.4°C) or fever with stiff neck/confusion requires prompt medical evaluation."
+    }
+  ],
+  "clusters": [
+    {
+      "id": "cardiovascular",
+      "title": "Cardiovascular & Chest Symptoms",
+      "keywords": [
+        "chest pain", "chest tightness", "chest pressure", "palpitations", "racing heart",
+        "irregular heartbeat", "heart", "angina", "left arm pain", "jaw pain",
+        "ankle swelling", "shortness of breath", "orthopnea", "cardiac", "bpm", "tachycardia"
+      ],
+      "symptom_labels": {
+        "chest pain": "Chest Pain",
+        "chest tightness": "Chest Tightness",
+        "chest pressure": "Chest Pressure",
+        "palpitations": "Palpitations",
+        "racing heart": "Tachycardia",
+        "irregular heartbeat": "Arrhythmia",
+        "left arm pain": "Radiating Arm Pain",
+        "shortness of breath": "Dyspnea",
+        "ankle swelling": "Peripheral Edema"
+      },
+      "recommended_specialist": "Cardiologist",
+      "dataset_specialist": "Cardiologist",
+      "urgency_default": "High",
+      "clinical_context": "Cardiac symptoms such as chest pressure, palpitations, or exertional dyspnea require structured evaluation including ECG, troponin/cardiac biomarkers, and blood pressure assessment to rule out acute coronary syndrome or arrhythmia.",
+      "preventive_guidance": [
+        "Avoid strenuous physical exertion until evaluated by a clinician.",
+        "Monitor resting blood pressure and heart rate closely.",
+        "Seek emergency services immediately if chest discomfort radiates to the arm, neck, or jaw, or is accompanied by sweating."
+      ]
+    },
+    {
+      "id": "respiratory_pulmonary",
+      "title": "Respiratory & Pulmonary Symptoms",
+      "keywords": [
+        "cough", "dry cough", "persistent cough", "wheezing", "asthma", "phlegm",
+        "sputum", "shortness of breath", "breathless", "lung", "bronchitis",
+        "chest congestion", "noisy breathing", "inhaler", "spo2", "oxygen"
+      ],
+      "symptom_labels": {
+        "cough": "Cough",
+        "dry cough": "Dry Cough",
+        "persistent cough": "Persistent Cough",
+        "wheezing": "Wheezing",
+        "asthma": "Bronchospasm",
+        "phlegm": "Productive Sputum",
+        "shortness of breath": "Shortness of Breath",
+        "chest congestion": "Chest Congestion"
+      },
+      "recommended_specialist": "Pulmonologist",
+      "dataset_specialist": "General Physician",
+      "urgency_default": "Moderate",
+      "clinical_context": "Lower respiratory symptoms (wheezing, persistent cough, dyspnea) suggest airway hyperreactivity, bronchitis, or lower respiratory tract infection. Pulse oximetry (SpO2), spirometry, and chest auscultation help stratify severity.",
+      "preventive_guidance": [
+        "Monitor oxygen saturation (SpO2); seek urgent care if SpO2 drops below 94%.",
+        "Stay well-hydrated and avoid smoke, dust, and respiratory irritants.",
+        "Use prescribed bronchodilators as directed if you have a history of asthma."
+      ]
+    },
+    {
+      "id": "endocrine_metabolic",
+      "title": "Endocrine & Metabolic / Glycemic Symptoms",
+      "keywords": [
+        "glucose", "blood sugar", "diabetes", "excessive thirst", "thirst", "frequent urination",
+        "urination", "blurred vision", "tingling", "numbness", "neuropathy", "sweet",
+        "thyroid", "weight loss", "weight gain", "insulin", "hypoglycemia", "hyperglycemia", "fatigue"
+      ],
+      "symptom_labels": {
+        "excessive thirst": "Polydipsia",
+        "frequent urination": "Polyuria",
+        "blurred vision": "Blurred Vision",
+        "tingling": "Paresthesia",
+        "numbness": "Peripheral Numbness",
+        "glucose": "Glycemic Variation",
+        "blood sugar": "Glycemic Variation",
+        "weight loss": "Unexplained Weight Loss",
+        "fatigue": "Fatigue"
+      },
+      "recommended_specialist": "Endocrinologist",
+      "dataset_specialist": "General Physician",
+      "urgency_default": "Moderate",
+      "clinical_context": "Classic metabolic indicators such as polydipsia, polyuria, unexplained fatigue, or visual blurring warrant fasting plasma glucose, HbA1c, and thyroid panel screening to assess glycemic control or endocrine dysfunction.",
+      "preventive_guidance": [
+        "Check fasting and post-prandial blood glucose if a glucometer is available.",
+        "Maintain steady hydration with water and avoid high-glycemic refined sugars.",
+        "Seek urgent care if experiencing fruity breath, rapid breathing, or severe confusion."
+      ]
+    },
+    {
+      "id": "general_viral_fever",
+      "title": "Febrile & Systemic Viral Syndrome",
+      "keywords": [
+        "fever", "mild fever", "low grade fever", "fatigue", "tired", "weakness",
+        "body ache", "chills", "malaise", "cough", "sore throat", "flu", "cold",
+        "runny nose", "headache", "exhaustion", "viral"
+      ],
+      "symptom_labels": {
+        "mild fever": "Mild Fever",
+        "fever": "Fever",
+        "fatigue": "Fatigue",
+        "tired": "Fatigue",
+        "body ache": "Myalgia",
+        "chills": "Chills",
+        "cough": "Cough",
+        "sore throat": "Sore Throat",
+        "headache": "Headache",
+        "runny nose": "Rhinorrhea"
+      },
+      "recommended_specialist": "General Physician",
+      "dataset_specialist": "General Physician",
+      "urgency_default": "Low",
+      "clinical_context": "Constitutional symptoms such as fatigue, mild fever, and cough commonly reflect an acute self-limiting viral upper respiratory illness or early systemic infection. Supportive care and temperature/hydration monitoring are first-line while watching for red flags.",
+      "preventive_guidance": [
+        "Rest adequately and maintain oral hydration with water and electrolyte fluids.",
+        "Track body temperature every 6-8 hours and monitor respiratory effort.",
+        "Consult a General Physician if fever persists beyond 3 days or exceeds 102°F (38.9°C)."
+      ]
+    },
+    {
+      "id": "hypertension_vascular",
+      "title": "Hypertension & Vascular Indicators",
+      "keywords": [
+        "blood pressure", "high bp", "hypertension", "systolic", "diastolic",
+        "pounding", "dizziness", "lightheaded", "nosebleed", "headache", "bp"
+      ],
+      "symptom_labels": {
+        "high bp": "Elevated Blood Pressure",
+        "hypertension": "Hypertension",
+        "dizziness": "Dizziness",
+        "lightheaded": "Lightheadedness",
+        "nosebleed": "Epistaxis",
+        "headache": "Headache"
+      },
+      "recommended_specialist": "Cardiologist",
+      "dataset_specialist": "Cardiologist",
+      "urgency_default": "Moderate",
+      "clinical_context": "Elevated blood pressure readings (>=140/90 mmHg) paired with headache or dizziness require serial cuff measurements at rest and cardiovascular risk stratification. Readings >=180/120 mmHg with symptoms constitute a hypertensive emergency.",
+      "preventive_guidance": [
+        "Rest quietly for 5 minutes with feet flat before rechecking blood pressure.",
+        "Limit dietary sodium and avoid caffeine or decongestants temporarily.",
+        "Seek emergency care if BP exceeds 180/120 mmHg or is paired with chest pain or vision changes."
+      ]
+    },
+    {
+      "id": "neurological",
+      "title": "Neurological & Cerebrovascular Symptoms",
+      "keywords": [
+        "migraine", "severe headache", "numbness", "slurred speech", "confusion",
+        "memory", "seizure", "tremor", "vertigo", "dizziness", "vision loss",
+        "weakness", "stroke", "balance"
+      ],
+      "symptom_labels": {
+        "migraine": "Migraine",
+        "severe headache": "Severe Headache",
+        "numbness": "Numbness",
+        "slurred speech": "Dysarthria",
+        "confusion": "Confusion",
+        "vertigo": "Vertigo",
+        "dizziness": "Dizziness",
+        "weakness": "Motor Weakness"
+      },
+      "recommended_specialist": "Neurologist",
+      "dataset_specialist": "Neurologist",
+      "urgency_default": "High",
+      "clinical_context": "Focal neurological deficits, sudden severe headache, vertigo, or persistent paresthesia warrant focused neurological examination and neuroimaging evaluation when acute cerebrovascular or central etiologies cannot be excluded.",
+      "preventive_guidance": [
+        "Apply the FAST check (Face, Arms, Speech, Time) for any sudden neurological change.",
+        "Avoid driving or operating machinery while experiencing dizziness or visual disturbances.",
+        "Record symptom onset time carefully—time-to-treatment is critical for acute events."
+      ]
+    },
+    {
+      "id": "ent_sinus",
+      "title": "Ear, Nose & Throat Symptoms",
+      "keywords": [
+        "ear pain", "earache", "sinus", "sinusitis", "sore throat", "tonsils",
+        "nasal congestion", "blocked nose", "ringing", "tinnitus", "hoarse", "loss of smell"
+      ],
+      "symptom_labels": {
+        "ear pain": "Otalgia",
+        "sinus": "Sinus Congestion",
+        "sore throat": "Pharyngitis",
+        "nasal congestion": "Nasal Congestion",
+        "ringing": "Tinnitus",
+        "hoarse": "Hoarseness"
+      },
+      "recommended_specialist": "ENT Specialist",
+      "dataset_specialist": "ENT Specialist",
+      "urgency_default": "Low",
+      "clinical_context": "Localized upper airway, sinus, or otologic complaints typically stem from viral rhinosinusitis, allergic rhinitis, or bacterial otitis/pharyngitis. Clinical inspection of tympanic membranes and oropharynx guides targeted therapy.",
+      "preventive_guidance": [
+        "Use warm saline nasal rinses and steam inhalation for sinus relief.",
+        "Gargle with warm salt water for throat discomfort.",
+        "Consult an ENT Specialist if symptoms persist beyond 10 days or worsen after initial improvement."
+      ]
+    },
+    {
+      "id": "musculoskeletal",
+      "title": "Musculoskeletal & Orthopedic Symptoms",
+      "keywords": [
+        "joint pain", "back pain", "knee pain", "shoulder pain", "stiffness",
+        "sprain", "fracture", "swollen joint", "arthritis", "muscle pain", "neck pain"
+      ],
+      "symptom_labels": {
+        "joint pain": "Arthralgia",
+        "back pain": "Back Pain",
+        "knee pain": "Knee Pain",
+        "stiffness": "Joint Stiffness",
+        "swollen joint": "Joint Effusion",
+        "muscle pain": "Myalgia"
+      },
+      "recommended_specialist": "Orthopedic",
+      "dataset_specialist": "Orthopedic",
+      "urgency_default": "Low",
+      "clinical_context": "Mechanical joint or spine pain without neurological red flags is evaluated through range-of-motion assessment, ligament stability testing, and imaging when trauma or persistent inflammation is present.",
+      "preventive_guidance": [
+        "Rest the affected joint and avoid high-impact loading.",
+        "Apply cold compresses for acute swelling (first 48 hours) or gentle heat for stiffness.",
+        "Seek prompt evaluation if you cannot bear weight or notice joint deformity."
+      ]
+    },
+    {
+      "id": "dermatological",
+      "title": "Dermatological & Skin Symptoms",
+      "keywords": [
+        "rash", "itchy", "itching", "hives", "eczema", "skin", "redness",
+        "blister", "acne", "lesion", "allergy"
+      ],
+      "symptom_labels": {
+        "rash": "Skin Rash",
+        "itching": "Pruritus",
+        "hives": "Urticaria",
+        "redness": "Erythema",
+        "blister": "Vesicles"
+      },
+      "recommended_specialist": "Dermatologist",
+      "dataset_specialist": "Dermatologist",
+      "urgency_default": "Low",
+      "clinical_context": "Cutaneous eruptions, pruritus, or urticaria require visual morphological assessment to differentiate allergic contact dermatitis, urticaria, fungal infection, or systemic hypersensitivity.",
+      "preventive_guidance": [
+        "Avoid scratching and apply fragrance-free emollients.",
+        "Note any new soaps, detergents, foods, or medications started recently.",
+        "Seek immediate emergency care if hives occur with lip/tongue swelling or breathing difficulty."
+      ]
+    },
+    {
+      "id": "prescription_review",
+      "title": "Medication & Prescription Guidance",
+      "keywords": [
+        "prescription", "medication", "medicine", "drug", "dosage", "dose",
+        "side effect", "interaction", "tablet", "pill", "antibiotic", "metformin",
+        "atorvastatin", "amlodipine", "paracetamol", "ibuprofen", "aspirin"
+      ],
+      "symptom_labels": {
+        "prescription": "Prescription Review",
+        "medication": "Medication Query",
+        "side effect": "Adverse Effect Check",
+        "interaction": "Drug Interaction Check"
+      },
+      "recommended_specialist": "General Physician",
+      "dataset_specialist": "General Physician",
+      "urgency_default": "Low",
+      "clinical_context": "Medication reconciliation should verify active ingredients, dosing schedules, renal/hepatic precautions, and potential drug-drug or food interactions. Never stop maintenance cardiovascular or endocrine therapy without clinician supervision.",
+      "preventive_guidance": [
+        "Keep an up-to-date list of all prescription drugs, OTC pain relievers, and supplements.",
+        "Verify dosing intervals and whether medications should be taken with food.",
+        "Contact your prescribing doctor or pharmacist before combining NSAIDs with blood pressure or blood-thinning medications."
+      ]
+    }
+  ],
+  "disease_to_specialist": {
+    "Healthy": "General Physician",
+    "HeartDisease": "Cardiologist",
+    "Hypertension": "Cardiologist",
+    "Diabetes": "Endocrinologist",
+    "Asthma": "Pulmonologist",
+    "StrokeRisk": "Neurologist",
+    "KidneyDisease": "General Physician",
+    "LiverDisease": "General Physician"
+  }
+}

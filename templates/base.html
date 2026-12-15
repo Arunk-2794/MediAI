@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}MediAI — Clinical Smart Assistant & Diagnostic Workspace{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/mediai.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    {% block head_extra %}{% endblock %}
+</head>
+<body>
+
+    <!-- Top Navigation Bar -->
+    <header class="mediai-topbar">
+        <div class="topbar-inner">
+            <a href="{{ url_for('home') }}" class="brand-link">
+                <!-- MediAI Medical Cross + Circuit SVG Icon -->
+                <svg class="brand-logo-svg" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <rect x="2" y="2" width="36" height="36" rx="10" fill="#0F3460" stroke="#38BDF8" stroke-width="1.5"/>
+                    <path d="M17 9H23V17H31V23H23V31H17V23H9V17H17V9Z" fill="#38BDF8" fill-opacity="0.22" stroke="#38BDF8" stroke-width="1.6" stroke-linejoin="round"/>
+                    <path d="M11 20H15L17.5 14.5L20.5 25L23 18.5L25 20H29" stroke="#10B981" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                    <circle cx="11" cy="20" r="1.5" fill="#10B981"/>
+                    <circle cx="29" cy="20" r="1.5" fill="#10B981"/>
+                    <circle cx="20" cy="9" r="1.5" fill="#38BDF8"/>
+                </svg>
+                <span class="brand-text">
+                    <span class="brand-name">Medi<span>AI</span></span>
+                    <span class="brand-tagline">Clinical Intelligence</span>
+                </span>
+            </a>
+
+            <nav class="topbar-tabs" aria-label="Primary Navigation">
+                <a href="{{ url_for('home') }}" class="topbar-tab {% if active_tab == 'dashboard' or request.endpoint == 'home' %}active{% endif %}">
+                    <i class="fas fa-th-large"></i> Dashboard
+                </a>
+                <a href="{{ url_for('home') }}#assistant-panel" class="topbar-tab {% if active_tab == 'symptom_checker' %}active{% endif %}">
+                    <i class="fas fa-comment-medical"></i> AI Symptom Checker
+                </a>
+                <a href="{{ url_for('find_doctor') }}" class="topbar-tab {% if request.endpoint == 'find_doctor' %}active{% endif %}">
+                    <i class="fas fa-user-md"></i> Consultation
+                </a>
+                <a href="{% if session.get('logged_in') and session.get('usertype') == 'patient' %}{{ url_for('patient_dashboard') }}{% elif session.get('logged_in') and session.get('usertype') == 'admin' %}{{ url_for('dashboard') }}{% else %}{{ url_for('generate_report') }}{% endif %}"
+                   class="topbar-tab {% if request.endpoint in ['patient_dashboard', 'dashboard', 'generate_report', 'view_patient_records'] %}active{% endif %}">
+                    <i class="fas fa-file-medical-alt"></i> Medical Records
+                </a>
+                <a href="{{ url_for('predict_page') }}" class="topbar-tab {% if request.endpoint in ['predict_page', 'predict_result'] %}active{% endif %}">
+                    <i class="fas fa-chart-line"></i> Analytics
+                </a>
+            </nav>
+
+            <div class="topbar-actions">
+                {% if session.get('logged_in') %}
+                    <span class="user-pill">
+                        <span class="user-avatar">{{ (session.get('username', 'U')[0])|upper }}</span>
+                        <span>{{ session.get('username') }}</span>
+                    </span>
+                    <a href="{{ url_for('logout') }}" class="btn-topbar-auth btn-topbar-outline">
+                        <i class="fas fa-sign-out-alt"></i> Logout
+                    </a>
+                {% else %}
+                    <span class="user-pill" title="Open Workspace Demo Mode">
+                        <span class="user-avatar">G</span>
+                        <span>Guest Demo</span>
+                    </span>
+                    <a href="{{ url_for('login') }}" class="btn-topbar-auth">
+                        <i class="fas fa-sign-in-alt"></i> Login
+                    </a>
+                {% endif %}
+                <button type="button" class="mobile-nav-toggle" id="btn-mobile-nav" aria-label="Toggle navigation menu">
+                    <i class="fas fa-bars"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <div class="mobile-nav-drawer" id="mobile-nav-drawer">
+        <a href="{{ url_for('home') }}" class="topbar-tab"><i class="fas fa-th-large"></i> Dashboard</a>
+        <a href="{{ url_for('home') }}#assistant-panel" class="topbar-tab"><i class="fas fa-comment-medical"></i> AI Symptom Checker</a>
+        <a href="{{ url_for('find_doctor') }}" class="topbar-tab"><i class="fas fa-user-md"></i> Consultation</a>
+        <a href="{% if session.get('logged_in') and session.get('usertype') == 'patient' %}{{ url_for('patient_dashboard') }}{% elif session.get('logged_in') and session.get('usertype') == 'admin' %}{{ url_for('dashboard') }}{% else %}{{ url_for('generate_report') }}{% endif %}" class="topbar-tab"><i class="fas fa-file-medical-alt"></i> Medical Records</a>
+        <a href="{{ url_for('predict_page') }}" class="topbar-tab"><i class="fas fa-chart-line"></i> Analytics</a>
+    </div>
+
+    <!-- Flash Messages -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+    <div class="flash-container">
+        {% for category, message in messages %}
+        <div class="mediai-alert alert-{{ category }} flash-message">
+            <span>{{ message }}</span>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+    {% endwith %}
+
+    {% block main %}
+    <div class="page-container">
+        {% block content %}{% endblock %}
+    </div>
+    {% endblock %}
+
+    <footer class="mediai-footer">
+        MediAI Clinical Workspace &copy; 2026 &middot; Informational AI Decision Support — Not a Substitute for Professional Medical Advice
+    </footer>
+
+    <script>
+        const mobileNavBtn = document.getElementById('btn-mobile-nav');
+        const mobileNavDrawer = document.getElementById('mobile-nav-drawer');
+        if (mobileNavBtn && mobileNavDrawer) {
+            mobileNavBtn.addEventListener('click', function () {
+                mobileNavDrawer.classList.toggle('open');
+            });
+        }
+        setTimeout(function () {
+            document.querySelectorAll('.flash-message').forEach(function (alert) {
+                alert.style.transition = "opacity 0.45s ease";
+                alert.style.opacity = "0";
+                setTimeout(function () { alert.remove(); }, 450);
+            });
+        }, 4000);
+    </script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

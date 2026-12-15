@@ -1,48 +1,69 @@
-{% extends "layout.html" %}
+{% extends "base.html" %}
+
+{% block title %}MediAI — Secure Login{% endblock %}
 
 {% block content %}
-<div class="row justify-content-center"
-    style="display: flex; justify-content: center; align-items: center; min-height: 60vh;">
-    <div class="col-md-6" style="width: 100%; max-width: 400px;">
-        <div class="card shadow-lg border-0 rounded-lg mt-5">
+<div class="row justify-content-center" style="min-height: 65vh; align-items: center;">
+    <div class="col-md-6" style="max-width: 440px;">
+        <div class="card">
             <div class="card-header text-center">
-                <h3 class="font-weight-light my-4">Secure Login</h3>
-                <div class="btn-group btn-group-toggle" style="margin-bottom: 15px;">
-                    <button type="button" class="btn btn-sm btn-primary active" id="btn-admin"
-                        onclick="toggleLogin('admin')">Admin</button>
-                    <button type="button" class="btn btn-sm btn-outline-primary" id="btn-patient"
-                        onclick="toggleLogin('patient')">Patient</button>
+                <h3 class="card-title mb-3" style="color:#0c2340;">Secure Portal Login</h3>
+                <div style="display:flex; gap:8px; justify-content:center;">
+                    <button type="button" class="btn btn-sm btn-primary active" id="btn-admin" onclick="toggleLogin('admin')">Admin</button>
+                    <button type="button" class="btn btn-sm btn-outline-primary" id="btn-patient" onclick="toggleLogin('patient')">Patient</button>
                 </div>
             </div>
             <div class="card-body">
-                <form method="POST" action="{{ url_for('login') }}">
+                <form method="POST" action="{{ url_for('login') }}" id="login-form">
                     <input type="hidden" name="usertype" id="usertype" value="admin">
 
                     <div class="form-group">
-                        <label class="small mb-1" for="username" id="label-username">Username</label>
-                        <input class="form-control py-4" id="username" name="username" type="text"
-                            placeholder="Enter username" required />
+                        <label for="username" id="label-username">Username</label>
+                        <input class="form-control" id="username" name="username" type="text" placeholder="Enter username" required />
                     </div>
                     <div class="form-group">
-                        <label class="small mb-1" for="password" id="label-password">Password</label>
-                        <input class="form-control py-4" id="password" name="password" type="password"
-                            placeholder="Enter password" required />
+                        <label for="password" id="label-password">Password</label>
+                        <div style="position:relative;">
+                            <input class="form-control" id="password" name="password" type="password" placeholder="Enter password" required style="padding-right:42px;" />
+                            <button type="button" id="btn-toggle-pw" aria-label="Show password"
+                                    style="position:absolute; right:8px; top:50%; transform:translateY(-50%); border:none; background:transparent; color:#64748b; cursor:pointer;">
+                                <i class="fas fa-eye"></i>
+                            </button>
+                        </div>
                     </div>
-                    <div class="form-group d-flex align-items-center justify-content-between mt-4 mb-0">
-                        <button class="btn btn-primary btn-block" type="submit" style="width: 100%;">Login</button>
-                    </div>
+                    <button class="btn btn-primary btn-block mt-3" type="submit">
+                        <i class="fas fa-sign-in-alt"></i> Sign In
+                    </button>
                 </form>
+
+                <div class="mt-3 pt-3" style="border-top:1px solid #e2e8f0;">
+                    <div style="font-size:11px; font-weight:700; text-transform:uppercase; color:#64748b; margin-bottom:8px; text-align:center;">
+                        Quick Demo Credentials
+                    </div>
+                    <div style="display:flex; gap:8px;">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" style="flex:1;" id="btn-fill-patient">
+                            Demo Patient (1690)
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" style="flex:1;" id="btn-fill-admin">
+                            Demo Admin
+                        </button>
+                    </div>
+                </div>
             </div>
             <div class="card-footer text-center">
-
-                <div class="small" id="footer-patient" style="display: none;">
-                    <a href="{{ url_for('register') }}">Create Account</a>
+                <div id="footer-patient" style="display: none; font-size:13px;">
+                    New patient? <a href="{{ url_for('register') }}" class="font-weight-bold">Create Patient Account</a>
+                </div>
+                <div style="font-size:12.5px; margin-top:4px;">
+                    <a href="{{ url_for('home') }}"><i class="fas fa-arrow-left mr-1"></i>Continue in Guest Demo Workspace</a>
                 </div>
             </div>
         </div>
     </div>
 </div>
+{% endblock %}
 
+{% block scripts %}
 <script>
     function toggleLogin(type) {
         document.getElementById('usertype').value = type;
@@ -56,9 +77,7 @@
             document.getElementById('label-username').textContent = 'Username';
             document.getElementById('username').placeholder = 'Enter username (admin)';
             document.getElementById('label-password').textContent = 'Password';
-            document.getElementById('password').placeholder = 'Enter password (admin123)';
-
-
+            document.getElementById('password').placeholder = 'Enter password';
             document.getElementById('footer-patient').style.display = 'none';
         } else {
             document.getElementById('btn-patient').classList.add('btn-primary', 'active');
@@ -70,10 +89,25 @@
             document.getElementById('username').placeholder = 'Enter ID or Name';
             document.getElementById('label-password').textContent = 'Mobile Number';
             document.getElementById('password').placeholder = 'Enter Registered Mobile Number';
-
-
             document.getElementById('footer-patient').style.display = 'block';
         }
     }
+
+    document.getElementById('btn-toggle-pw')?.addEventListener('click', function () {
+        const pw = document.getElementById('password');
+        pw.type = pw.type === 'password' ? 'text' : 'password';
+    });
+
+    document.getElementById('btn-fill-patient')?.addEventListener('click', function () {
+        toggleLogin('patient');
+        document.getElementById('username').value = '1690';
+        document.getElementById('password').value = '9063390777';
+    });
+
+    document.getElementById('btn-fill-admin')?.addEventListener('click', function () {
+        toggleLogin('admin');
+        document.getElementById('username').value = 'admin';
+        document.getElementById('password').value = 'admin123';
+    });
 </script>
 {% endblock %}

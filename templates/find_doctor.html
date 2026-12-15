@@ -1,105 +1,282 @@
-{% extends "layout.html" %}
+{% extends "base.html" %}
+
+{% block title %}MediAI — Specialist Consultation Finder{% endblock %}
 
 {% block content %}
-<div class="row mb-4">
-    <div class="col-md-12 text-center">
-        <h2 class="text-primary font-weight-bold">Find a Specialist Doctor</h2>
-        <p class="text-muted">Search for the best doctors in your area based on specialization.</p>
+<div class="d-flex justify-content-between align-items-center mb-4" style="flex-wrap:wrap; gap:12px;">
+    <div>
+        <h2 class="text-primary font-weight-bold mb-1">
+            <i class="fas fa-user-md mr-2"></i>Find a Specialist &amp; Schedule Consultation
+        </h2>
+        <p class="text-muted mb-0">Doctors are ranked by verified patient rating and clinical experience.</p>
     </div>
+    <a href="{{ url_for('home') }}" class="btn btn-outline-secondary">
+        <i class="fas fa-arrow-left"></i> Back to Workspace
+    </a>
 </div>
 
-<!-- Search Filter Card -->
-<div class="row mb-4">
-    <div class="col-md-10 offset-md-1">
-        <div class="card shadow-sm border-0">
-            <div class="card-body">
-                <form action="{{ url_for('find_doctor') }}" method="POST" class="form-inline justify-content-center">
-                    <div class="form-group mr-3 mb-2">
-                        <label for="city" class="sr-only">City</label>
-                        <select name="city" id="city" class="form-control mr-2" style="min-width: 200px;">
-                            <option value="">Select City</option>
-                            {% for city in cities %}
-                            <option value="{{ city }}" {% if city==selected_city %}selected{% endif %}>{{ city }}
-                            </option>
-                            {% endfor %}
-                        </select>
-                    </div>
+{% if spec_notice %}
+<div class="mediai-alert alert-info mb-3">
+    <span><i class="fas fa-info-circle mr-1"></i> {{ spec_notice }}</span>
+</div>
+{% endif %}
 
-                    <div class="form-group mr-3 mb-2">
-                        <label for="specialization" class="sr-only">Specialization</label>
-                        <select name="specialization" id="specialization" class="form-control mr-2"
-                            style="min-width: 250px;">
-                            <option value="">Select Specialization</option>
-                            {% for spec in specializations %}
-                            <option value="{{ spec }}" {% if spec==selected_spec %}selected{% endif %}>{{ spec }}
-                            </option>
-                            {% endfor %}
-                        </select>
+{% if appointments %}
+<div class="card mb-4" style="border-left:4px solid #10b981;">
+    <div class="card-body">
+        <h5 class="text-success font-weight-bold mb-2">
+            <i class="fas fa-calendar-check mr-1"></i> Confirmed Consultation Requests
+        </h5>
+        <div class="row">
+            {% for appt in appointments|reverse %}
+            <div class="col-md-4 mb-2">
+                <div style="background:#ecfdf5; border:1px solid #a7f3d0; border-radius:10px; padding:10px 12px;">
+                    <div style="font-weight:700; color:#065f46;">{{ appt.doctor_name }}</div>
+                    <div style="font-size:12px; color:#047857;">{{ appt.specialization }} &middot; {{ appt.hospital }}</div>
+                    <div style="font-size:12px; margin-top:4px;">
+                        <strong>Slot:</strong> {{ appt.slot_date }} at {{ appt.slot_time }}
+                        <span class="badge badge-success ml-2">{{ appt.reference }}</span>
                     </div>
-
-                    <button type="submit" class="btn btn-primary mb-2">Search Doctors</button>
-                    {% if selected_city or selected_spec %}
-                    <a href="{{ url_for('find_doctor') }}" class="btn btn-outline-secondary mb-2 ml-2">Clear</a>
-                    {% endif %}
-                </form>
+                </div>
             </div>
+            {% endfor %}
         </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- Search Filter Card -->
+<div class="card mb-4">
+    <div class="card-body">
+        <form action="{{ url_for('find_doctor') }}" method="POST" class="row align-items-center" style="row-gap:12px;">
+            <div class="col-md-3">
+                <label for="city" style="font-size:12px; font-weight:600; color:#475569;">City / Location</label>
+                <select name="city" id="city" class="form-control">
+                    <option value="">All Cities</option>
+                    {% for city in cities %}
+                    <option value="{{ city }}" {% if city==selected_city %}selected{% endif %}>{{ city }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="col-md-4">
+                <label for="specialization" style="font-size:12px; font-weight:600; color:#475569;">Medical Specialization</label>
+                <select name="specialization" id="specialization" class="form-control">
+                    <option value="">All Specializations</option>
+                    {% for spec in specializations %}
+                    <option value="{{ spec }}" {% if spec==selected_spec %}selected{% endif %}>{{ spec }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="col-md-3">
+                <label for="quick-doc-filter" style="font-size:12px; font-weight:600; color:#475569;">Quick Filter (Name / Hospital)</label>
+                <input type="text" id="quick-doc-filter" class="form-control" placeholder="Type doctor or hospital...">
+            </div>
+
+            <div class="col-md-2" style="padding-top:20px; display:flex; gap:8px;">
+                <button type="submit" class="btn btn-primary" style="flex:1;">
+                    <i class="fas fa-search"></i> Search
+                </button>
+                {% if selected_city or selected_spec %}
+                <a href="{{ url_for('find_doctor') }}" class="btn btn-outline-secondary" title="Reset filters">
+                    <i class="fas fa-times"></i>
+                </a>
+                {% endif %}
+            </div>
+        </form>
     </div>
 </div>
 
 <!-- Results Section -->
 {% if searched %}
-{% if doctors %}
-<div class="row">
-    {% for doctor in doctors %}
-    <div class="col-md-6 mb-4">
-        <div class="card shadow-sm border-0 h-100">
-            <div class="card-body">
-                <div class="d-flex justify-content-between align-items-start">
-                    <div>
-                        <h5 class="card-title text-dark font-weight-bold mb-1">{{ doctor['Doctor Name'] }}</h5>
-                        <span class="badge badge-info mb-2">{{ doctor['Doctor Specialization'] }}</span>
+    {% if doctors %}
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <span class="text-muted" style="font-size:13px;">
+            Showing top <strong>{{ doctors|length }}</strong> of <strong>{{ total_doctors }}</strong> matching specialists (sorted by rating)
+        </span>
+    </div>
+    <div class="row" id="doctor-cards-grid">
+        {% for doctor in doctors %}
+        <div class="col-md-6 mb-4 doctor-card-col"
+             data-search="{{ (doctor['Doctor Name'] ~ ' ' ~ doctor['Hospital'] ~ ' ' ~ doctor['Hospital Location'])|lower }}">
+            <div class="card doctor-card h-100 mb-0">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div>
+                            <h5 class="card-title font-weight-bold mb-1" style="color:#0c2340;">{{ doctor['Doctor Name'] }}</h5>
+                            <span class="badge badge-info mb-2">{{ doctor['Doctor Specialization'] }}</span>
+                        </div>
+                        <div class="text-right">
+                            <span class="badge badge-success"><i class="fas fa-star mr-1"></i>{{ doctor['Rating'] }}</span>
+                            <small class="d-block text-muted mt-1">{{ doctor['Patient Count'] }} Patients</small>
+                        </div>
                     </div>
-                    <div class="text-right">
-                        <span class="badge badge-success"><i class="fas fa-star mr-1"></i>{{ doctor['Rating'] }}</span>
-                        <small class="d-block text-muted mt-1">{{ doctor['Patient Count'] }} Patients</small>
-                    </div>
+
+                    <hr style="border:0; border-top:1px solid #e2e8f0; margin:10px 0;">
+
+                    <p class="mb-1"><i class="fas fa-hospital-alt text-primary mr-2" style="width:18px;"></i><strong>{{ doctor['Hospital'] }}</strong></p>
+                    <p class="mb-1"><i class="fas fa-map-marker-alt text-danger mr-2" style="width:18px;"></i>{{ doctor['Hospital Location'] }}</p>
+                    <p class="mb-1"><i class="fas fa-briefcase text-muted mr-2" style="width:18px;"></i>{{ doctor['Doctor Experience (Years)'] }} Years Experience</p>
+                    <p class="mb-3"><i class="fas fa-phone-alt text-success mr-2" style="width:18px;"></i>{{ doctor['Contact Info'] }}</p>
+
+                    <button type="button"
+                            class="btn btn-primary btn-sm btn-book-doctor"
+                            data-name="{{ doctor['Doctor Name'] }}"
+                            data-spec="{{ doctor['Doctor Specialization'] }}"
+                            data-hospital="{{ doctor['Hospital'] }}"
+                            data-location="{{ doctor['Hospital Location'] }}">
+                        <i class="fas fa-calendar-plus"></i> Book Consultation
+                    </button>
                 </div>
-
-                <hr>
-
-                <p class="card-text mb-1"><i class="fas fa-hospital-alt text-primary mr-2" style="width: 20px;"></i>
-                    <strong>{{ doctor['Hospital'] }}</strong></p>
-                <p class="card-text mb-1"><i class="fas fa-map-marker-alt text-danger mr-2" style="width: 20px;"></i> {{
-                    doctor['Hospital Location'] }}</p>
-                <p class="card-text mb-1"><i class="fas fa-briefcase text-secondary mr-2" style="width: 20px;"></i> {{
-                    doctor['Doctor Experience (Years)'] }} Years Exp.</p>
-                <p class="card-text"><i class="fas fa-phone-alt text-success mr-2" style="width: 20px;"></i> {{
-                    doctor['Contact Info'] }}</p>
-
             </div>
         </div>
+        {% endfor %}
     </div>
-    {% endfor %}
-</div>
+    {% else %}
+    <div class="card text-center p-5">
+        <h4 class="text-primary mb-2"><i class="fas fa-info-circle mr-2"></i>No doctors found matching your criteria.</h4>
+        <p class="text-muted mb-0">Try selecting a different city or specialization.</p>
+    </div>
+    {% endif %}
 {% else %}
-<div class="row">
-    <div class="col-md-12 text-center mt-4">
-        <div class="alert alert-info">
-            <h4><i class="fas fa-info-circle mr-2"></i>No doctors found matching your criteria.</h4>
-            <p>Try selecting a different city or specialization.</p>
+    <div class="card text-center p-5 text-muted">
+        <i class="fas fa-user-md fa-4x mb-3" style="opacity:0.25;"></i>
+        <h4 style="color:#0c2340;">Select a City or Specialization Above</h4>
+        <p class="mb-0">Or click <strong>Schedule Consultation</strong> from the AI workspace to auto-preselect your matched specialist.</p>
+    </div>
+{% endif %}
+
+<!-- Booking Modal -->
+<div class="mediai-modal-backdrop" id="booking-modal-backdrop" aria-hidden="true">
+    <div class="mediai-modal" style="max-width:480px;" role="dialog" aria-modal="true">
+        <div class="mediai-modal-header">
+            <h3><i class="fas fa-calendar-check text-primary mr-2"></i>Schedule Consultation</h3>
+            <button type="button" class="modal-close-btn" id="btn-close-booking">&times;</button>
+        </div>
+        <div class="mediai-modal-body">
+            <div class="mediai-alert alert-info mb-3" id="booking-doc-summary"></div>
+            <form id="booking-form">
+                <input type="hidden" id="book-doc-name">
+                <input type="hidden" id="book-doc-spec">
+                <input type="hidden" id="book-doc-hospital">
+                <input type="hidden" id="book-doc-location">
+                <div class="form-group">
+                    <label for="book-date">Preferred Date</label>
+                    <input type="date" id="book-date" class="form-control" required>
+                </div>
+                <div class="form-group">
+                    <label for="book-time">Preferred Time Slot</label>
+                    <select id="book-time" class="form-control" required>
+                        <option value="09:30 AM">09:30 AM</option>
+                        <option value="11:00 AM">11:00 AM</option>
+                        <option value="02:30 PM">02:30 PM</option>
+                        <option value="05:00 PM">05:00 PM</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="book-notes">Symptom / Triage Notes (Optional)</label>
+                    <textarea id="book-notes" class="form-control" rows="2" placeholder="Share brief symptoms or questions for the specialist..."></textarea>
+                </div>
+                <div id="booking-feedback" style="display:none;" class="mediai-alert"></div>
+                <div style="display:flex; justify-content:flex-end; gap:10px;">
+                    <button type="button" class="btn btn-outline-secondary" id="btn-cancel-booking">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="btn-confirm-booking">Confirm Slot</button>
+                </div>
+            </form>
         </div>
     </div>
 </div>
-{% endif %}
-{% else %}
-<!-- Initial State / Suggestions -->
-<div class="row">
-    <div class="col-md-12 text-center mt-5 text-muted">
-        <i class="fas fa-user-md fa-5x mb-3" style="opacity: 0.2"></i>
-        <h4>Select a city and specialization to find doctors near you.</h4>
-    </div>
-</div>
-{% endif %}
+{% endblock %}
 
+{% block scripts %}
+<script>
+(function () {
+    const filterInput = document.getElementById('quick-doc-filter');
+    if (filterInput) {
+        filterInput.addEventListener('input', function () {
+            const q = filterInput.value.trim().toLowerCase();
+            document.querySelectorAll('.doctor-card-col').forEach(function (card) {
+                const hay = card.getAttribute('data-search') || '';
+                card.style.display = !q || hay.includes(q) ? '' : 'none';
+            });
+        });
+    }
+
+    const backdrop = document.getElementById('booking-modal-backdrop');
+    const closeBtn = document.getElementById('btn-close-booking');
+    const cancelBtn = document.getElementById('btn-cancel-booking');
+    const form = document.getElementById('booking-form');
+    const dateInput = document.getElementById('book-date');
+    if (dateInput) {
+        const tomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0];
+        dateInput.value = tomorrow;
+        dateInput.min = new Date().toISOString().split('T')[0];
+    }
+
+    document.querySelectorAll('.btn-book-doctor').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            const name = btn.getAttribute('data-name');
+            const spec = btn.getAttribute('data-spec');
+            const hosp = btn.getAttribute('data-hospital');
+            const loc = btn.getAttribute('data-location');
+
+            document.getElementById('book-doc-name').value = name;
+            document.getElementById('book-doc-spec').value = spec;
+            document.getElementById('book-doc-hospital').value = hosp;
+            document.getElementById('book-doc-location').value = loc;
+            document.getElementById('booking-doc-summary').innerHTML =
+                `<span><strong>${name}</strong> (${spec}) &mdash; ${hosp}, ${loc}</span>`;
+            document.getElementById('booking-feedback').style.display = 'none';
+            backdrop.classList.add('open');
+        });
+    });
+
+    [closeBtn, cancelBtn].forEach(function (b) {
+        if (b) b.addEventListener('click', function () { backdrop.classList.remove('open'); });
+    });
+
+    if (form) {
+        form.addEventListener('submit', async function (e) {
+            e.preventDefault();
+            const fb = document.getElementById('booking-feedback');
+            const submitBtn = document.getElementById('btn-confirm-booking');
+            submitBtn.disabled = true;
+
+            try {
+                const res = await fetch('/api/book_appointment', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        doctor_name: document.getElementById('book-doc-name').value,
+                        specialization: document.getElementById('book-doc-spec').value,
+                        hospital: document.getElementById('book-doc-hospital').value,
+                        location: document.getElementById('book-doc-location').value,
+                        slot_date: document.getElementById('book-date').value,
+                        slot_time: document.getElementById('book-time').value,
+                        notes: document.getElementById('book-notes').value
+                    })
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    fb.style.display = 'block';
+                    fb.className = 'mediai-alert alert-success';
+                    fb.innerHTML = `<span><strong>Confirmed!</strong> Ref: ${data.booking.reference}. Reloading...</span>`;
+                    setTimeout(function () { window.location.reload(); }, 900);
+                } else {
+                    fb.style.display = 'block';
+                    fb.className = 'mediai-alert alert-danger';
+                    fb.textContent = data.error || 'Booking failed.';
+                }
+            } catch (err) {
+                fb.style.display = 'block';
+                fb.className = 'mediai-alert alert-danger';
+                fb.textContent = 'Network error.';
+            } finally {
+                submitBtn.disabled = false;
+            }
+        });
+    }
+})();
+</script>
 {% endblock %}

@@ -1,48 +1,556 @@
-{% extends "layout.html" %}
+{% extends "base.html" %}
 
-{% block content %}
-<div class="card bg-white p-5 hero-section">
-    <div class="row" style="display: flex; gap: 40px; align-items: center;">
-        <div class="col-6" style="flex: 1;">
-            <h1 class="display-4 text-primary">Early Detection Saves Lives</h1>
-            <p class="lead">MediAI uses advanced Artificial Intelligence to assess your risk for critical health
-                conditions with clinical precision.</p>
-            <ul class="list-unstyled">
-                <li>✅ Heart Disease Risk Analysis</li>
-                <li>✅ Diabetes Probability Assessment</li>
-                <li>✅ Lung Cancer Symptom Check</li>
-                <li>✅ Brain Tumor Logic System</li>
+{% block title %}MediAI Smart Assistant — Clinical Workspace{% endblock %}
+
+{% block main %}
+<div class="workspace-shell">
+
+    <!-- ==================== LEFT SIDEBAR ==================== -->
+    <aside class="ws-card ws-sidebar" aria-label="Workspace Navigation">
+        <div class="session-status-card">
+            <div class="session-status-label">Current Session</div>
+            <div class="session-status-badge">
+                <span class="pulse-dot" aria-hidden="true"></span>
+                <span>Active AI Analysis</span>
+            </div>
+            <div class="session-meta-row">
+                <span>
+                    {% if patient %}
+                        {{ patient['Name'] }} (#{{ patient['Patient ID'] }})
+                    {% elif session.get('logged_in') %}
+                        {{ session.get('username') }}
+                    {% else %}
+                        Guest Demo Mode
+                    {% endif %}
+                </span>
+                <span style="font-weight:700; color:#0284c7;">Live</span>
+            </div>
+        </div>
+
+        <div>
+            <div class="sidebar-section-title">Clinical Workspace</div>
+            <ul class="sidebar-nav">
+                <li>
+                    <a href="{{ url_for('home') }}" class="sidebar-link active">
+                        <span class="sidebar-link-left"><i class="fas fa-home"></i> Dashboard</span>
+                    </a>
+                </li>
+                <li>
+                    <button type="button" class="sidebar-link" id="nav-symptom-checker">
+                        <span class="sidebar-link-left"><i class="fas fa-notes-medical"></i> Symptom Checker</span>
+                        <span class="sidebar-pill">AI</span>
+                    </button>
+                </li>
+                <li>
+                    <button type="button" class="sidebar-link" id="nav-messages">
+                        <span class="sidebar-link-left"><i class="fas fa-comments"></i> Messages</span>
+                        <span class="sidebar-pill" id="sidebar-msg-count" style="background:#0ea5e9;">{{ chat_history|length }}</span>
+                    </button>
+                </li>
+                <li>
+                    <a href="{% if session.get('logged_in') and session.get('usertype') == 'patient' %}{{ url_for('patient_dashboard') }}{% elif session.get('logged_in') and session.get('usertype') == 'admin' %}{{ url_for('dashboard') }}{% else %}{{ url_for('generate_report') }}{% endif %}" class="sidebar-link">
+                        <span class="sidebar-link-left"><i class="fas fa-folder-open"></i> Records</span>
+                    </a>
+                </li>
+                <li>
+                    <button type="button" class="sidebar-link" id="nav-settings">
+                        <span class="sidebar-link-left"><i class="fas fa-sliders-h"></i> Settings</span>
+                    </button>
+                </li>
             </ul>
         </div>
-        <div class="col-6" style="flex: 1; text-align: center;">
-            <img src="https://img.freepik.com/free-vector/health-check-concept-illustration_114360-1498.jpg"
-                alt="Health Tech"
-                style="max-width: 100%; border-radius: 12px; box-shadow: 0 10px 20px rgba(0,0,0,0.1);">
+
+        <div class="sidebar-ml-cta">
+            <h4><i class="fas fa-microscope mr-1"></i> 13-Factor ML Engine</h4>
+            <p>Run our Random Forest clinical risk screening across vitals, lab glucose, and lifestyle.</p>
+            <button type="button" class="btn-sidebar-cta" id="btn-open-ml-modal">
+                <i class="fas fa-bolt"></i> Quick Risk Check
+            </button>
+        </div>
+
+        {% if appointments %}
+        <div class="sidebar-appointments">
+            <h5><i class="fas fa-calendar-check text-success mr-1"></i> Upcoming Consults</h5>
+            {% for appt in appointments|reverse %}
+            <div class="appt-mini-item">
+                <div style="font-weight:700; color:#0f2942;">{{ appt.doctor_name }}</div>
+                <div class="text-muted" style="font-size:11px;">{{ appt.specialization }} &middot; {{ appt.slot_date }} {{ appt.slot_time }}</div>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+    </aside>
+
+    <!-- ==================== CENTER CARD: SMART ASSISTANT ==================== -->
+    <main class="ws-card assistant-card" id="assistant-panel">
+        <div class="assistant-header">
+            <div class="assistant-identity">
+                <div class="assistant-avatar">
+                    <i class="fas fa-robot"></i>
+                </div>
+                <div class="assistant-title-wrap">
+                    <h2>MediAI Smart Assistant</h2>
+                    <div class="assistant-subtitle">
+                        <span class="engine-badge"><i class="fas fa-shield-alt"></i> Clinical RAG + Gemini</span>
+                        <span id="specialist-header-note">Recommended: <strong id="header-specialist-name">{{ recommended_specialist }}</strong></span>
+                    </div>
+                </div>
+            </div>
+            <div class="assistant-header-actions">
+                <button type="button" class="btn-icon-subtle" id="btn-reset-chat" title="Reset conversation">
+                    <i class="fas fa-redo-alt"></i> New Session
+                </button>
+            </div>
+        </div>
+
+        <!-- Extracted Symptom Tags Bar -->
+        <div class="symptom-tags-strip" id="extracted-symptoms-bar">
+            <span class="strip-label"><i class="fas fa-tags mr-1"></i>Extracted Symptoms:</span>
+            {% for symptom in extracted_symptoms %}
+                <span class="symptom-chip"><i class="fas fa-circle"></i> {{ symptom }}</span>
+            {% endfor %}
+        </div>
+
+        <!-- Interactive Chat Thread -->
+        <div class="chat-thread" id="chat-thread" aria-live="polite">
+            {% for msg in chat_history %}
+                {% if msg.role == 'user' %}
+                    <div class="chat-msg user">
+                        <div class="msg-meta">
+                            <span>You</span> &middot; <span>{{ msg.timestamp }}</span>
+                        </div>
+                        <div class="user-bubble">{{ msg.content }}</div>
+                    </div>
+                {% else %}
+                    <div class="chat-msg assistant">
+                        <div class="msg-meta">
+                            <i class="fas fa-stethoscope text-primary"></i>
+                            <span>MediAI Clinical Evaluation</span> &middot; <span>{{ msg.timestamp }}</span>
+                        </div>
+                        <div class="ai-eval-card urgency-{{ msg.urgency_level|lower }}">
+                            <div class="ai-eval-top">
+                                <span class="ai-eval-heading">
+                                    <i class="fas fa-clipboard-check text-primary"></i> Clinical Triage Summary
+                                </span>
+                                <div class="ai-eval-badges">
+                                    <span class="urgency-badge urgency-{{ msg.urgency_level|lower }}">
+                                        Urgency: {{ msg.urgency_level }}
+                                    </span>
+                                    <span class="specialist-pill">
+                                        <i class="fas fa-user-md mr-1"></i>{{ msg.recommended_specialist }}
+                                    </span>
+                                    <button type="button" class="btn-copy-eval" data-copy-text="{{ msg.analysis_text }}" title="Copy clinical summary">
+                                        <i class="fas fa-copy"></i> Copy
+                                    </button>
+                                </div>
+                            </div>
+
+                            {% if msg.red_flags %}
+                                <div class="ai-redflag-box">
+                                    <i class="fas fa-exclamation-triangle"></i>
+                                    <span>{{ msg.red_flags[0] }}</span>
+                                </div>
+                            {% endif %}
+
+                            <div class="ai-eval-body">{{ msg.analysis_text }}</div>
+
+                            {% if msg.extracted_symptoms %}
+                                <div class="ai-card-chips">
+                                    {% for tag in msg.extracted_symptoms %}
+                                        <span class="symptom-chip"><i class="fas fa-check"></i> {{ tag }}</span>
+                                    {% endfor %}
+                                </div>
+                            {% endif %}
+
+                            {% if msg.preventive_guidance %}
+                                <ul class="ai-guidance-list">
+                                    {% for tip in msg.preventive_guidance %}
+                                        <li>{{ tip }}</li>
+                                    {% endfor %}
+                                </ul>
+                            {% endif %}
+
+                            {% if msg.follow_up_questions %}
+                                <div class="followup-row">
+                                    {% for q in msg.follow_up_questions %}
+                                        <button type="button" class="followup-chip" data-followup="{{ q }}">
+                                            <i class="fas fa-reply mr-1"></i>{{ q }}
+                                        </button>
+                                    {% endfor %}
+                                </div>
+                            {% endif %}
+
+                            <div class="ai-disclaimer">
+                                <i class="fas fa-info-circle" style="margin-top:2px;"></i>
+                                <span>{{ msg.disclaimer }}</span>
+                            </div>
+                        </div>
+                    </div>
+                {% endif %}
+            {% endfor %}
+        </div>
+
+        <!-- Quick-Action Buttons -->
+        <div class="quick-actions-bar">
+            <a href="{{ url_for('find_doctor', specialization=recommended_specialist) }}"
+               class="quick-action-btn primary"
+               id="btn-schedule-consultation">
+                <i class="fas fa-calendar-check"></i> Schedule Consultation
+            </a>
+            <a href="{{ url_for('generate_report') }}" class="quick-action-btn" id="btn-generate-report">
+                <i class="fas fa-file-medical"></i> Generate Report
+            </a>
+            <button type="button" class="quick-action-btn" id="btn-prescription-review">
+                <i class="fas fa-prescription-bottle-alt"></i> Prescription Review
+            </button>
+        </div>
+
+        <!-- Bottom Message Input Bar -->
+        <div class="chat-composer">
+            <div class="context-triage-bar">
+                <div class="prompt-suggestions" style="margin-bottom:0;">
+                    <button type="button" class="suggestion-chip" data-prompt="I have chest tightness, mild shortness of breath, and occasional palpitations.">
+                        Chest tightness &amp; palpitations
+                    </button>
+                    <button type="button" class="suggestion-chip" data-prompt="I have been experiencing excessive thirst, frequent urination, and afternoon fatigue.">
+                        Thirst &amp; glucose check
+                    </button>
+                    <button type="button" class="suggestion-chip" data-prompt="I have a persistent dry cough, wheezing, and mild fever for 3 days.">
+                        Persistent cough &amp; wheezing
+                    </button>
+                </div>
+                <div class="triage-selectors">
+                    <select id="triage-severity" class="triage-select" aria-label="Symptom severity">
+                        <option value="">Severity: Auto</option>
+                        <option value="Mild">Mild</option>
+                        <option value="Moderate">Moderate</option>
+                        <option value="Severe">Severe</option>
+                    </select>
+                    <select id="triage-duration" class="triage-select" aria-label="Symptom duration">
+                        <option value="">Duration: Any</option>
+                        <option value="since today">Today</option>
+                        <option value="for 2-3 days">2–3 Days</option>
+                        <option value="for over 1 week">1+ Week</option>
+                    </select>
+                </div>
+            </div>
+            <form class="composer-form" id="chat-form">
+                <input type="text"
+                       id="chat-input"
+                       class="composer-input"
+                       placeholder="Describe your symptoms, duration, or ask for a prescription review..."
+                       autocomplete="off"
+                       required>
+                <button type="submit" class="composer-send-btn" id="chat-send-btn">
+                    <span>Analyze</span>
+                    <i class="fas fa-paper-plane"></i>
+                </button>
+            </form>
+        </div>
+    </main>
+
+    <!-- ==================== RIGHT COLUMN: 3 STACKED CARDS ==================== -->
+    <aside class="ws-right-col" aria-label="Clinical Telemetry & Insights">
+
+        <!-- Card 1: Vital Monitoring & Analytics -->
+        <section class="ws-card panel-card">
+            <div class="panel-header">
+                <h3 class="panel-title">
+                    <i class="fas fa-heartbeat text-danger"></i> Vital Monitoring &amp; Analytics
+                </h3>
+                <span class="panel-badge"><i class="fas fa-circle" style="font-size:7px;"></i> Live ECG</span>
+            </div>
+
+            <div class="ecg-box" title="Live Sinus Rhythm Telemetry">
+                <div class="ecg-grid-overlay"></div>
+                <svg class="ecg-svg" viewBox="0 0 320 64" preserveAspectRatio="none" aria-label="Animated ECG Waveform">
+                    <path class="ecg-wave-path"
+                          d="M0,36 L26,36 L34,30 L42,36 L54,36 L60,42 L68,10 L76,54 L84,36 L98,36 L108,26 L118,36 L152,36 L160,30 L168,36 L180,36 L186,42 L194,10 L202,54 L210,36 L224,36 L234,26 L244,36 L276,36 L284,30 L292,36 L320,36" />
+                </svg>
+            </div>
+
+            <div class="vitals-readout-grid">
+                <div class="vital-readout">
+                    <div class="vital-readout-val"><span id="vital-bpm">{{ vitals.bpm }}</span> <span class="vital-readout-unit">bpm</span></div>
+                    <div class="vital-readout-lbl">Heart Rate</div>
+                    <span class="vital-status-tag optimal" id="status-bpm">Normal</span>
+                </div>
+                <div class="vital-readout">
+                    <div class="vital-readout-val"><span id="vital-bp">{{ vitals.bp }}</span></div>
+                    <div class="vital-readout-lbl">BP (mmHg)</div>
+                    <span class="vital-status-tag {% if vitals.bp_sys >= 140 or vitals.bp_dia >= 90 %}alert{% elif vitals.bp_sys >= 125 %}watch{% else %}optimal{% endif %}" id="status-bp">
+                        {% if vitals.bp_sys >= 140 or vitals.bp_dia >= 90 %}High{% elif vitals.bp_sys >= 125 %}Elevated{% else %}Optimal{% endif %}
+                    </span>
+                </div>
+                <div class="vital-readout">
+                    <div class="vital-readout-val"><span id="vital-glucose">{{ vitals.glucose }}</span> <span class="vital-readout-unit">mg/dL</span></div>
+                    <div class="vital-readout-lbl">Glucose</div>
+                    <span class="vital-status-tag {% if vitals.glucose >= 126 %}alert{% elif vitals.glucose >= 100 %}watch{% else %}optimal{% endif %}" id="status-glucose">
+                        {% if vitals.glucose >= 126 %}High{% elif vitals.glucose >= 100 %}Borderline{% else %}Normal{% endif %}
+                    </span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Card 2: AI Diagnostic Insights -->
+        <section class="ws-card panel-card">
+            <div class="panel-header">
+                <h3 class="panel-title">
+                    <i class="fas fa-project-diagram text-primary"></i> AI Diagnostic Insights
+                </h3>
+                <span class="panel-badge" style="background:#e0f2fe; color:#0369a1;">Node Graph</span>
+            </div>
+
+            <div class="insights-network-wrap">
+                <svg class="insights-svg" viewBox="0 0 330 155" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="AI Diagnostic Node Network">
+                    <defs>
+                        <marker id="arrowHead" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+                            <path d="M0,0 L6,3 L0,6 Z" fill="#64748b"/>
+                        </marker>
+                    </defs>
+
+                    <!-- Links -->
+                    <line x1="88" y1="68" x2="132" y2="68" class="network-link" marker-end="url(#arrowHead)"/>
+                    <line x1="202" y1="68" x2="244" y2="68" class="network-link" marker-end="url(#arrowHead)"/>
+
+                    <!-- Secondary context lines -->
+                    <path d="M55,104 Q165,142 275,104" fill="none" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 3"/>
+
+                    <!-- Node 1: Symptom Pattern -->
+                    <g class="network-node" id="node-symptom" data-node="symptom">
+                        <rect x="8" y="34" width="80" height="68" rx="12" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.8"/>
+                        <text x="48" y="54" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1e3a8a">Symptom</text>
+                        <text x="48" y="66" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1e3a8a">Pattern</text>
+                        <text x="48" y="88" text-anchor="middle" font-size="13" font-weight="800" fill="#1d4ed8" id="node-symptom-weight">{{ diagnostic_insights.symptom_pattern.weight }}%</text>
+                    </g>
+
+                    <!-- Node 2: Clinical Context -->
+                    <g class="network-node" id="node-context" data-node="context">
+                        <rect x="132" y="34" width="70" height="68" rx="12" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.8"/>
+                        <text x="167" y="54" text-anchor="middle" font-size="9.5" font-weight="700" fill="#134e4a">Clinical</text>
+                        <text x="167" y="66" text-anchor="middle" font-size="9.5" font-weight="700" fill="#134e4a">Context</text>
+                        <text x="167" y="88" text-anchor="middle" font-size="13" font-weight="800" fill="#0f766e" id="node-context-weight">{{ diagnostic_insights.clinical_context.weight }}%</text>
+                    </g>
+
+                    <!-- Node 3: Risk Assessment -->
+                    <g class="network-node" id="node-risk" data-node="risk">
+                        <rect x="244" y="34" width="78" height="68" rx="12" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.8" id="node-risk-rect"/>
+                        <text x="283" y="54" text-anchor="middle" font-size="9.5" font-weight="700" fill="#78350f">Risk</text>
+                        <text x="283" y="66" text-anchor="middle" font-size="9.5" font-weight="700" fill="#78350f">Assessment</text>
+                        <text x="283" y="88" text-anchor="middle" font-size="13" font-weight="800" fill="#b45309" id="node-risk-weight">{{ diagnostic_insights.risk_assessment.weight }}%</text>
+                    </g>
+
+                    <text x="165" y="142" text-anchor="middle" font-size="9.5" fill="#64748b">
+                        Click a node to inspect diagnostic reasoning
+                    </text>
+                </svg>
+
+                <div class="insights-detail-bar" id="insights-detail-bar">
+                    <span id="insights-detail-label"><strong>Pipeline:</strong> {{ diagnostic_insights.clinical_context.label }}</span>
+                    <span id="insights-detail-score" style="font-weight:700; color:#0284c7;">{{ diagnostic_insights.risk_assessment.label }}</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Card 3: Smart Health Summary -->
+        <section class="ws-card panel-card">
+            <div class="panel-header">
+                <h3 class="panel-title">
+                    <i class="fas fa-shield-alt text-success"></i> Smart Health Summary
+                </h3>
+                <span class="panel-badge" style="background:#eef2ff; color:#3730a3;">RF-13 Model</span>
+            </div>
+
+            <div class="summary-tiles-grid">
+                <div class="summary-tile">
+                    <div class="summary-tile-value" id="summary-spo2">{{ vitals.spo2 }}%</div>
+                    <div class="summary-tile-label">SpO2</div>
+                </div>
+                <div class="summary-tile">
+                    <div class="summary-tile-value" id="summary-bp" style="font-size:13.5px;">{{ vitals.bp }}</div>
+                    <div class="summary-tile-label">mmHg</div>
+                </div>
+                <div class="summary-tile highlight">
+                    <div class="summary-tile-value" id="summary-ml-risk" style="font-size:12.5px;">
+                        {{ latest_ml.label }} ({{ latest_ml.score }}%)
+                    </div>
+                    <div class="summary-tile-label">ML Risk Score</div>
+                </div>
+            </div>
+
+            <div class="summary-actions-row">
+                <button type="button" class="btn-summary primary" id="btn-summary-ml-modal">
+                    <i class="fas fa-calculator"></i> Run ML Assessment
+                </button>
+                <a href="{{ url_for('predict_page') }}" class="btn-summary">
+                    <i class="fas fa-external-link-alt"></i> Full Form
+                </a>
+            </div>
+        </section>
+
+    </aside>
+</div>
+
+<!-- ==================== MODAL: 13-FEATURE ML CLINICAL RISK CHECK ==================== -->
+<div class="mediai-modal-backdrop" id="ml-modal-backdrop" aria-hidden="true">
+    <div class="mediai-modal" role="dialog" aria-modal="true" aria-labelledby="ml-modal-title">
+        <div class="mediai-modal-header">
+            <h3 id="ml-modal-title"><i class="fas fa-stethoscope text-primary mr-2"></i>13-Parameter ML Clinical Risk Prediction</h3>
+            <button type="button" class="modal-close-btn" id="btn-close-ml-modal" aria-label="Close modal">&times;</button>
+        </div>
+        <div class="mediai-modal-body">
+            <form id="ml-predict-form">
+                <div class="ml-form-grid">
+                    <div class="ml-field">
+                        <label for="ml-age">Age</label>
+                        <input type="number" id="ml-age" name="age" value="{{ patient['Age'] if patient else 34 }}" min="1" max="120" required>
+                    </div>
+                    <div class="ml-field">
+                        <label for="ml-gender">Gender</label>
+                        <select id="ml-gender" name="gender" required>
+                            <option value="Male" {% if patient and patient['Gender'] == 'Male' %}selected{% endif %}>Male</option>
+                            <option value="Female" {% if patient and patient['Gender'] == 'Female' %}selected{% endif %}>Female</option>
+                        </select>
+                    </div>
+                    <div class="ml-field">
+                        <label for="ml-bmi">BMI</label>
+                        <input type="number" step="0.1" id="ml-bmi" name="bmi" value="24.8" required>
+                    </div>
+                    <div class="ml-field">
+                        <label for="ml-bp-sys">BP Systolic (mmHg)</label>
+                        <input type="number" id="ml-bp-sys" name="bp_sys" value="{{ vitals.bp_sys }}" required>
+                    </div>
+                    <div class="ml-field">
+                        <label for="ml-bp-dia">BP Diastolic (mmHg)</label>
+                        <input type="number" id="ml-bp-dia" name="bp_dia" value="{{ vitals.bp_dia }}" required>
+                    </div>
+                    <div class="ml-field">
+                        <label for="ml-glucose">Fasting Glucose (mg/dL)</label>
+                        <input type="number" id="ml-glucose" name="glucose" value="{{ vitals.glucose }}" required>
+                    </div>
+                    <div class="ml-field">
+                        <label for="ml-chol">Total Cholesterol (mg/dL)</label>
+                        <input type="number" id="ml-chol" name="chol" value="192" required>
+                    </div>
+                    <div class="ml-field">
+                        <label for="ml-smoking">Smoking Status</label>
+                        <select id="ml-smoking" name="smoking">
+                            <option value="Never">Never</option>
+                            <option value="Former">Former</option>
+                            <option value="Current">Current</option>
+                        </select>
+                    </div>
+                    <div class="ml-field">
+                        <label for="ml-alcohol">Alcohol Intake</label>
+                        <select id="ml-alcohol" name="alcohol">
+                            <option value="None">None</option>
+                            <option value="Moderate">Moderate</option>
+                            <option value="High">High</option>
+                        </select>
+                    </div>
+                    <div class="ml-field">
+                        <label for="ml-activity">Physical Activity</label>
+                        <select id="ml-activity" name="activity">
+                            <option value="Moderate">Moderate</option>
+                            <option value="Low">Low</option>
+                            <option value="High">High</option>
+                        </select>
+                    </div>
+                    <div class="ml-field">
+                        <label for="ml-diet">Diet Quality</label>
+                        <select id="ml-diet" name="diet">
+                            <option value="Good">Good</option>
+                            <option value="Poor">Poor</option>
+                        </select>
+                    </div>
+                    <div class="ml-field">
+                        <label for="ml-sleep">Sleep (hrs/night)</label>
+                        <input type="number" step="0.5" id="ml-sleep" name="sleep" value="7.0" required>
+                    </div>
+                    <div class="ml-field" style="grid-column: span 3;">
+                        <label for="ml-history">Family Medical History</label>
+                        <select id="ml-history" name="family_history">
+                            <option value="None">None</option>
+                            <option value="Diabetes">Diabetes</option>
+                            <option value="Hypertension">Hypertension</option>
+                            <option value="HeartDisease">Heart Disease</option>
+                            <option value="Stroke">Stroke</option>
+                            <option value="KidneyDisease">Kidney Disease</option>
+                            <option value="LiverDisease">Liver Disease</option>
+                            <option value="Asthma">Asthma</option>
+                            <option value="Multiple">Multiple Conditions</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div id="ml-modal-result" style="display:none; margin-top:14px;" class="mediai-alert alert-info"></div>
+
+                <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:16px;">
+                    <button type="button" class="btn btn-outline-secondary" id="btn-cancel-ml-modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="btn-submit-ml-modal">
+                        <i class="fas fa-brain"></i> Run Unified Random Forest Prediction
+                    </button>
+                </div>
+            </form>
         </div>
     </div>
 </div>
 
-<div class="card mt-5">
-    <h2 class="text-center mb-4">💡 Health Awareness & Prevention</h2>
-
-    <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px;">
-        <div class="card shadow-sm p-4" style="background-color: #ffebee; border-left: 5px solid #dc3545;">
-            <h4 class="text-danger"><i class="fas fa-heartbeat mr-2"></i>Cardiology</h4>
-            <p><strong>Prevention:</strong> Regular cardio (30 mins/day), low-sodium diet, and stress management.</p>
+<!-- ==================== MODAL: WORKSPACE SETTINGS ==================== -->
+<div class="mediai-modal-backdrop" id="settings-modal-backdrop" aria-hidden="true">
+    <div class="mediai-modal" style="max-width:460px;" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+        <div class="mediai-modal-header">
+            <h3 id="settings-modal-title"><i class="fas fa-sliders-h text-primary mr-2"></i>Workspace &amp; Telemetry Settings</h3>
+            <button type="button" class="modal-close-btn" id="btn-close-settings-modal" aria-label="Close settings">&times;</button>
         </div>
-        <div class="card shadow-sm p-4" style="background-color: #fff3e0; border-left: 5px solid #ffc107;">
-            <h4 class="text-warning" style="color: #d39e00 !important;">🩸 Diabetes Control</h4>
-            <p><strong>Prevention:</strong> Maintain healthy weight, reduce sugar intake, and monitor blood glucose
-                levels.</p>
-        </div>
-        <div class="card shadow-sm p-4" style="background-color: #e0f7fa; border-left: 5px solid #17a2b8;">
-            <h4 class="text-info">🫁 Lung Care</h4>
-            <p><strong>Prevention:</strong> Avoid smoking and second-hand smoke. Wear masks in high-pollution zones.</p>
-        </div>
-        <div class="card shadow-sm p-4" style="background-color: #e8eaf6; border-left: 5px solid #007bff;">
-            <h4 class="text-primary">🧠 Brain Function</h4>
-            <p><strong>Prevention:</strong> Mental exercises, quality sleep (7-9 hours), and omega-3 rich diet.</p>
+        <div class="mediai-modal-body">
+            <div class="form-group">
+                <label for="setting-bpm">Simulated / Resting Heart Rate (BPM)</label>
+                <input type="number" id="setting-bpm" class="form-control" value="{{ vitals.bpm }}" min="40" max="180">
+            </div>
+            <div class="form-group">
+                <label for="setting-spo2">Pulse Oximetry (SpO2 %)</label>
+                <input type="number" id="setting-spo2" class="form-control" value="{{ vitals.spo2 }}" min="70" max="100">
+            </div>
+            <div style="display:flex; justify-content:flex-end; gap:10px;">
+                <button type="button" class="btn btn-primary" id="btn-save-settings">Apply Telemetry</button>
+            </div>
         </div>
     </div>
 </div>
+
+<!-- ==================== MODAL: PRESCRIPTION REVIEW ==================== -->
+<div class="mediai-modal-backdrop" id="rx-modal-backdrop" aria-hidden="true">
+    <div class="mediai-modal" style="max-width:520px;" role="dialog" aria-modal="true" aria-labelledby="rx-modal-title">
+        <div class="mediai-modal-header">
+            <h3 id="rx-modal-title"><i class="fas fa-prescription-bottle-alt text-primary mr-2"></i>Structured Prescription Review</h3>
+            <button type="button" class="modal-close-btn" id="btn-close-rx-modal" aria-label="Close prescription review">&times;</button>
+        </div>
+        <div class="mediai-modal-body">
+            <form id="rx-review-form">
+                <div class="form-group">
+                    <label for="rx-meds">Current Medication(s) &amp; Dosage</label>
+                    <input type="text" id="rx-meds" class="form-control" placeholder="e.g., Metformin 500mg, Ibuprofen 400mg" required>
+                </div>
+                <div class="form-group">
+                    <label for="rx-concern">Side Effects, Interactions, or Questions</label>
+                    <textarea id="rx-concern" class="form-control" rows="3" placeholder="e.g., Experiencing stomach upset after starting Ibuprofen; checking interaction safety."></textarea>
+                </div>
+                <div style="display:flex; justify-content:flex-end; gap:10px;">
+                    <button type="button" class="btn btn-outline-secondary" id="btn-cancel-rx-modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-search-plus"></i> Review with MediAI</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+    window.MEDIAI_INITIAL_INSIGHTS = {{ diagnostic_insights | tojson }};
+    window.MEDIAI_INITIAL_SPECIALIST = {{ recommended_specialist | tojson }};
+</script>
+<script src="{{ url_for('static', filename='js/assistant.js') }}"></script>
 {% endblock %}

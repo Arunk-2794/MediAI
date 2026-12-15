@@ -1,8 +1,18 @@
-{% extends "layout.html" %}
+{% extends "base.html" %}
+
+{% block title %}MediAI — Admin Patient Directory{% endblock %}
 
 {% block content %}
-<h1 class="mt-4">Dashboard</h1>
-<p class="lead">Welcome back, {{ session.username }}!</p>
+<div class="d-flex justify-content-between align-items-center mb-4" style="flex-wrap:wrap; gap:12px;">
+    <div>
+        <h2 class="text-primary font-weight-bold mb-1">Admin Clinical Dashboard</h2>
+        <p class="text-muted mb-0">Welcome back, {{ session.username }}.</p>
+    </div>
+    <div style="display:flex; gap:8px;">
+        <a href="{{ url_for('home') }}" class="btn btn-outline-primary"><i class="fas fa-robot"></i> AI Workspace</a>
+        <a href="{{ url_for('register') }}" class="btn btn-primary"><i class="fas fa-user-plus"></i> Register Patient</a>
+    </div>
+</div>
 
 <div class="dashboard-stats">
     <div class="stat-card">
@@ -20,41 +30,41 @@
 </div>
 
 <div class="card mb-4">
-    <div class="card-header">
-        <i class="fas fa-table mr-1"></i>
-        Patient Records
-        </h3>
+    <div class="card-header d-flex justify-content-between align-items-center" style="flex-wrap:wrap; gap:10px;">
+        <h4 class="card-title mb-0"><i class="fas fa-table mr-2 text-primary"></i>Patient Records</h4>
+        <input type="text" id="admin-patient-search" class="form-control" style="max-width:280px;" placeholder="Filter by ID, Name, or City...">
     </div>
     <div class="card-body">
-
-
-
         <div class="table-responsive">
-            <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+            <table class="table" id="dataTable">
                 <thead>
                     <tr>
                         <th>ID</th>
                         <th>Name</th>
                         <th>Age</th>
-                        <th>Generic</th>
-                        <th>Records</th>
+                        <th>Gender</th>
+                        <th>Location</th>
+                        <th>Actions</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for patient in patients %}
-                    <tr>
-                        <td>{{ patient['Patient ID'] }}</td>
-                        <td>{{ patient['Name'] }}</td>
+                    <tr class="patient-row" data-search="{{ (patient['Patient ID'] ~ ' ' ~ patient['Name'] ~ ' ' ~ patient.get('City/Village', ''))|lower }}">
+                        <td><span class="badge badge-info">{{ patient['Patient ID'] }}</span></td>
+                        <td class="font-weight-bold">{{ patient['Name'] }}</td>
                         <td>{{ patient['Age'] }}</td>
                         <td>{{ patient['Gender'] }}</td>
-                        <td>
+                        <td>{{ patient.get('City/Village', '-') }}</td>
+                        <td style="display:flex; gap:6px;">
                             <a href="{{ url_for('view_patient_records', patient_id=patient['Patient ID']) }}"
-                                class="btn btn-primary btn-sm">Records</a>
+                               class="btn btn-primary btn-sm">Records</a>
+                            <a href="{{ url_for('predict_page', patient_id=patient['Patient ID']) }}"
+                               class="btn btn-outline-primary btn-sm">Assess</a>
                         </td>
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="5" class="text-center">No patients found. Add one above.</td>
+                        <td colspan="6" class="text-center text-muted">No patients found.</td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -62,4 +72,21 @@
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    const input = document.getElementById('admin-patient-search');
+    if (input) {
+        input.addEventListener('input', function () {
+            const q = input.value.trim().toLowerCase();
+            document.querySelectorAll('.patient-row').forEach(function (row) {
+                const hay = row.getAttribute('data-search') || '';
+                row.style.display = !q || hay.includes(q) ? '' : 'none';
+            });
+        });
+    }
+})();
+</script>
 {% endblock %}

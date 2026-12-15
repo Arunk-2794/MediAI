@@ -1,6 +1,9 @@
+import os
 import pandas as pd
 import numpy as np
 import random
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 def generate_comprehensive_dataset(n=5000):
     np.random.seed(42)
@@ -121,7 +124,10 @@ def generate_comprehensive_dataset(n=5000):
     if initial_len > final_len:
         print(f"Removed {initial_len - final_len} duplicate records.")
     
-    df.to_csv("datasets/disease_dataset.csv", index=False)
+    datasets_dir = os.path.join(BASE_DIR, "datasets")
+    os.makedirs(datasets_dir, exist_ok=True)
+    output_path = os.path.join(datasets_dir, "disease_dataset.csv")
+    df.to_csv(output_path, index=False)
     print(f"Refined dataset generated with {final_len} unique records.")
     print(df['TargetLabel'].value_counts())
 
