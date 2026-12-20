@@ -26,6 +26,18 @@ MediAI is a full-stack clinical decision-support and patient health companion bu
 
 ---
 
+## Screenshots
+
+| Home Workspace (English / తెలుగు) | 3-Step Health Checkup & Auto-BMI |
+| :---: | :---: |
+| ![MediAI Home Workspace](assets/screenshots/MEDIAI1.jpg) | ![MediAI 3-Step Checkup](assets/screenshots/MEDIAI2.jpg) |
+
+| Specialist Finder & Booking |
+| :---: |
+| ![MediAI Specialist Finder](assets/screenshots/MEDIAI3.jpg) |
+
+---
+
 ## Key Capabilities
 
 - **Accessible Bilingual UI (`English | తెలుగు`)**
