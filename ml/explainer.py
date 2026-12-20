@@ -5,17 +5,10 @@ Explainable AI (XAI) module powered by SHAP TreeExplainer for MediAI's
 
 from __future__ import annotations
 
+import threading
 from typing import Any
 
 import numpy as np
-
-try:
-    import shap
-
-    HAS_SHAP = True
-except ImportError:
-    shap = None
-    HAS_SHAP = False
 
 FEATURE_METADATA: dict[str, dict[str, str]] = {
     "Age": {"label": "Age", "label_te": "వయస్సు", "unit": "yrs"},
@@ -34,16 +27,49 @@ FEATURE_METADATA: dict[str, dict[str, str]] = {
 }
 
 _EXPLORER: Any = None
+_MODEL_REF: Any = None
+_EXPLORER_LOCK = threading.Lock()
 
 
-def init_explainer(model: Any) -> Any:
-    """Initialize a persistent shap.TreeExplainer once at startup."""
-    global _EXPLORER
-    if model is None or not HAS_SHAP:
-        _EXPLORER = None
+def init_explainer(model: Any, eager: bool = False) -> Any:
+    """Register model reference for lazy SHAP TreeExplainer initialization (eager builds immediately)."""
+    global _EXPLORER, _MODEL_REF
+    with _EXPLORER_LOCK:
+        if _MODEL_REF is not model:
+            _EXPLORER = None
+        _MODEL_REF = model
+        if not eager or model is None:
+            return _EXPLORER
+        try:
+            import shap
+        except ImportError:
+            return None
+        _EXPLORER = shap.TreeExplainer(model)
+        return _EXPLORER
+
+
+def _get_or_init_explainer(model: Any = None) -> Any:
+    """Lazy-load shap.TreeExplainer on first prediction call and cache it cleanly."""
+    global _EXPLORER, _MODEL_REF
+    target_model = model if model is not None else _MODEL_REF
+    if target_model is None:
         return None
-    _EXPLORER = shap.TreeExplainer(model)
-    return _EXPLORER
+    if _EXPLORER is not None and _MODEL_REF is target_model:
+        return _EXPLORER
+
+    with _EXPLORER_LOCK:
+        target_model = model if model is not None else _MODEL_REF
+        if target_model is None:
+            return None
+        if _EXPLORER is not None and _MODEL_REF is target_model:
+            return _EXPLORER
+        try:
+            import shap
+        except ImportError:
+            return None
+        _MODEL_REF = target_model
+        _EXPLORER = shap.TreeExplainer(target_model)
+        return _EXPLORER
 
 
 def _extract_class_shap_vector(shap_values: Any, class_idx: int) -> np.ndarray:
@@ -68,9 +94,11 @@ def explain_prediction(
     model_classes: list[str],
     predicted_class: str,
     top_k: int = 4,
+    model: Any = None,
 ) -> list[dict[str, Any]]:
     """Compute top-k SHAP feature drivers for the predicted clinical class."""
-    if _EXPLORER is None:
+    explainer = _get_or_init_explainer(model)
+    if explainer is None:
         return []
 
     try:
@@ -78,7 +106,7 @@ def explain_prediction(
     except ValueError:
         class_idx = 0
 
-    shap_values = _EXPLORER.shap_values(features_scaled, check_additivity=False)
+    shap_values = explainer.shap_values(features_scaled, check_additivity=False)
     vec = _extract_class_shap_vector(shap_values, class_idx)
 
     ranked_indices = np.argsort(np.abs(vec))[::-1][:top_k]

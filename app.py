@@ -29,7 +29,7 @@ from llm_assistant import (
     process_ambient_voice_consult,
 )
 from ml.clinical_agent import ClinicalOrchestrator, evaluate_clinical_confidence
-from ml.explainer import explain_prediction, init_explainer
+from ml.explainer import explain_prediction
 from ml.fhir_exporter import build_fhir_r4_bundle
 from utils import (
     add_patient as add_patient_data,
@@ -104,8 +104,7 @@ def load_models():
         unified_model = joblib.load(path_model)
         unified_scaler = joblib.load(path_scaler)
         unified_encoders = joblib.load(path_encoders)
-        init_explainer(unified_model)
-        print("Unified Model Loaded Successfully.")
+        print("Unified Model Loaded Successfully (SHAP lazy-loaded on first prediction).")
     else:
         print("Unified Model not found. Please train models first.")
 
@@ -366,7 +365,7 @@ def _run_unified_prediction(data, auto_queue_review=True):
         "FamilyHistory": data["family_history"],
     }
     key_risk_drivers = explain_prediction(
-        features_scaled, raw_values, feature_cols, classes, prediction, top_k=4
+        features_scaled, raw_values, feature_cols, classes, prediction, top_k=4, model=unified_model
     )
 
     recommended_specialist = get_specialist_for_disease(prediction)
