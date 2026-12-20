@@ -45,3 +45,32 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 
 CREATE INDEX IF NOT EXISTS idx_audit_logs_created
     ON audit_logs(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS care_plans (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id TEXT NOT NULL,
+    condition_focus TEXT NOT NULL,
+    plan_json TEXT NOT NULL,
+    completed_days_json TEXT DEFAULT '[]',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (patient_id) REFERENCES patients(patient_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_care_plans_patient_created
+    ON care_plans(patient_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS clinical_reviews (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id TEXT,
+    session_ref TEXT,
+    predicted_disease TEXT,
+    confidence_score REAL,
+    flag_reason TEXT,
+    sbar_json TEXT,
+    status TEXT DEFAULT 'PENDING_REVIEW',
+    reviewer_notes TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_clinical_reviews_status_created
+    ON clinical_reviews(status, created_at DESC);

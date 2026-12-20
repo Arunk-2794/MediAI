@@ -29,6 +29,91 @@
     </div>
 </div>
 
+<!-- ==================== PHYSICIAN VERIFICATION QUEUE (HITL) ==================== -->
+<div class="card mb-4" id="physician-review-queue">
+    <div class="card-header d-flex justify-content-between align-items-center" style="flex-wrap:wrap; gap:10px;">
+        <div>
+            <h4 class="card-title mb-0"><i class="fas fa-user-check mr-2 text-primary"></i>Physician Verification Queue (HITL)</h4>
+            <small class="text-muted">Confidence-gated clinical assessments (&lt;70% confidence or vital-prediction conflicts) queued for doctor approval.</small>
+        </div>
+        <span class="hitl-pill" id="pending-review-count">
+            {{ clinical_reviews | selectattr('status', 'equalto', 'PENDING_REVIEW') | list | length }} Pending Review
+        </span>
+    </div>
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table" id="reviewQueueTable">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Patient / Ref</th>
+                        <th>AI Prediction</th>
+                        <th>Confidence</th>
+                        <th>Flag Reason</th>
+                        <th>Status</th>
+                        <th>Clinician Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for rev in clinical_reviews %}
+                    <tr id="review-row-{{ rev.id }}">
+                        <td>#{{ rev.id }}</td>
+                        <td>
+                            <div class="font-weight-bold">{{ rev.patient_id or 'Guest Session' }}</div>
+                            <small class="text-muted">{{ rev.session_ref or rev.created_at }}</small>
+                        </td>
+                        <td>
+                            <span class="font-weight-bold text-primary">{{ rev.predicted_disease }}</span>
+                            {% if rev.sbar and rev.sbar.assessment %}
+                            <div style="font-size:12px; color:#526377;">{{ rev.sbar.assessment.ml_prediction or '' }}</div>
+                            {% endif %}
+                        </td>
+                        <td>{{ ((rev.confidence_score or 0) * 100)|round(1) }}%</td>
+                        <td style="max-width:260px; font-size:13.5px;">{{ rev.flag_reason }}</td>
+                        <td>
+                            <span class="review-status-pill {{ rev.status|lower }}" id="review-status-{{ rev.id }}">
+                                {{ rev.status }}
+                            </span>
+                            {% if rev.reviewer_notes %}
+                            <div style="font-size:12px; color:#526377; margin-top:4px;">{{ rev.reviewer_notes }}</div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div style="display:flex; flex-direction:column; gap:6px; min-width:190px;">
+                                <input type="text"
+                                       class="form-control form-control-sm"
+                                       id="review-note-{{ rev.id }}"
+                                       placeholder="Optional doctor note / override..."
+                                       value="{{ rev.reviewer_notes or '' }}"
+                                       style="font-size:12.5px; padding:4px 8px;">
+                                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                                    <button type="button"
+                                            class="btn btn-primary btn-sm btn-resolve-review"
+                                            data-review-id="{{ rev.id }}"
+                                            data-status="APPROVED">
+                                        Approve
+                                    </button>
+                                    <button type="button"
+                                            class="btn btn-outline-primary btn-sm btn-resolve-review"
+                                            data-review-id="{{ rev.id }}"
+                                            data-status="OVERRIDDEN">
+                                        Override
+                                    </button>
+                                </div>
+                            </div>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="7" class="text-center text-muted">No clinical assessments currently flagged for review.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
 <div class="card mb-4">
     <div class="card-header d-flex justify-content-between align-items-center" style="flex-wrap:wrap; gap:10px;">
         <h4 class="card-title mb-0"><i class="fas fa-table mr-2 text-primary"></i>Patient Records</h4>
@@ -87,6 +172,44 @@
             });
         });
     }
+
+    document.querySelectorAll('.btn-resolve-review').forEach(function (btn) {
+        btn.addEventListener('click', async function () {
+            const reviewId = btn.getAttribute('data-review-id');
+            const status = btn.getAttribute('data-status');
+            const noteInput = document.getElementById('review-note-' + reviewId);
+            const note = noteInput ? noteInput.value.trim() : '';
+            const overrideDisease = status === 'OVERRIDDEN' && note ? note : '';
+
+            btn.disabled = true;
+            try {
+                const res = await fetch('/api/review_queue/' + reviewId + '/resolve', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        status: status,
+                        reviewer_notes: note || (status === 'APPROVED' ? 'Clinician approved AI screening.' : 'Clinician updated assessment.'),
+                        override_disease: overrideDisease
+                    })
+                });
+                const data = await res.json();
+                if (res.ok && data.review) {
+                    const pill = document.getElementById('review-status-' + reviewId);
+                    if (pill) {
+                        pill.textContent = data.review.status;
+                        pill.className = 'review-status-pill ' + data.review.status.toLowerCase();
+                    }
+                    const pendingCountEl = document.getElementById('pending-review-count');
+                    if (pendingCountEl) {
+                        const pending = document.querySelectorAll('#reviewQueueTable .review-status-pill.pending_review').length;
+                        pendingCountEl.textContent = pending + ' Pending Review';
+                    }
+                }
+            } finally {
+                btn.disabled = false;
+            }
+        });
+    });
 })();
 </script>
 {% endblock %}

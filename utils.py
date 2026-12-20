@@ -3,11 +3,18 @@ import os
 import pandas as pd
 
 from database.db import (
+    analyze_patient_trends,
     fetch_all_patients,
+    fetch_clinical_reviews,
     fetch_patient_by_id,
     fetch_patient_predictions,
+    get_latest_care_plan,
+    insert_clinical_review,
     insert_patient,
     insert_prediction,
+    resolve_clinical_review,
+    save_care_plan,
+    toggle_care_plan_day,
     verify_patient,
     verify_user,
 )

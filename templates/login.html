@@ -7,10 +7,10 @@
     <div class="col-md-6" style="max-width: 440px;">
         <div class="card">
             <div class="card-header text-center">
-                <h3 class="card-title mb-3" style="color:#0c2340;">Secure Portal Login</h3>
+                <h3 class="card-title mb-3" style="color:#0c2340;" data-i18n data-en="Secure Portal Login" data-te="సురక్షిత పోర్టల్ లాగిన్">Secure Portal Login</h3>
                 <div style="display:flex; gap:8px; justify-content:center;">
-                    <button type="button" class="btn btn-sm btn-primary active" id="btn-admin" onclick="toggleLogin('admin')">Admin</button>
-                    <button type="button" class="btn btn-sm btn-outline-primary" id="btn-patient" onclick="toggleLogin('patient')">Patient</button>
+                    <button type="button" class="btn btn-sm btn-primary active" id="btn-admin" onclick="toggleLogin('admin')" data-i18n data-en="Admin" data-te="అడ్మిన్">Admin</button>
+                    <button type="button" class="btn btn-sm btn-outline-primary" id="btn-patient" onclick="toggleLogin('patient')" data-i18n data-en="Patient" data-te="రోగి (Patient)">Patient</button>
                 </div>
             </div>
             <div class="card-body">
@@ -18,11 +18,11 @@
                     <input type="hidden" name="usertype" id="usertype" value="admin">
 
                     <div class="form-group">
-                        <label for="username" id="label-username">Username</label>
+                        <label for="username" id="label-username" data-i18n data-en="Username" data-te="యూజర్ పేరు">Username</label>
                         <input class="form-control" id="username" name="username" type="text" placeholder="Enter username" required />
                     </div>
                     <div class="form-group">
-                        <label for="password" id="label-password">Password</label>
+                        <label for="password" id="label-password" data-i18n data-en="Password" data-te="పాస్‌వర్డ్">Password</label>
                         <div style="position:relative;">
                             <input class="form-control" id="password" name="password" type="password" placeholder="Enter password" required style="padding-right:42px;" />
                             <button type="button" id="btn-toggle-pw" aria-label="Show password"
@@ -32,19 +32,22 @@
                         </div>
                     </div>
                     <button class="btn btn-primary btn-block mt-3" type="submit">
-                        <i class="fas fa-sign-in-alt"></i> Sign In
+                        <i class="fas fa-sign-in-alt"></i> <span data-i18n data-en="Sign In" data-te="లాగిన్ అవ్వండి">Sign In</span>
                     </button>
                 </form>
 
                 <div class="mt-3 pt-3" style="border-top:1px solid #e2e8f0;">
-                    <div style="font-size:11px; font-weight:700; text-transform:uppercase; color:#64748b; margin-bottom:8px; text-align:center;">
+                    <div style="font-size:11px; font-weight:700; text-transform:uppercase; color:#64748b; margin-bottom:8px; text-align:center;"
+                         data-i18n data-en="Quick Demo Credentials" data-te="త్వరిత డెమో లాగిన్">
                         Quick Demo Credentials
                     </div>
                     <div style="display:flex; gap:8px;">
-                        <button type="button" class="btn btn-outline-secondary btn-sm" style="flex:1;" id="btn-fill-patient">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" style="flex:1;" id="btn-fill-patient"
+                                data-i18n data-en="Demo Patient (1690)" data-te="డెమో రోగి (1690)">
                             Demo Patient (1690)
                         </button>
-                        <button type="button" class="btn btn-outline-secondary btn-sm" style="flex:1;" id="btn-fill-admin">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" style="flex:1;" id="btn-fill-admin"
+                                data-i18n data-en="Demo Admin" data-te="డెమో అడ్మిన్">
                             Demo Admin
                         </button>
                     </div>
@@ -52,10 +55,11 @@
             </div>
             <div class="card-footer text-center">
                 <div id="footer-patient" style="display: none; font-size:13px;">
-                    New patient? <a href="{{ url_for('register') }}" class="font-weight-bold">Create Patient Account</a>
+                    <span data-i18n data-en="New patient?" data-te="కొత్త రోగా?">New patient?</span>
+                    <a href="{{ url_for('register') }}" class="font-weight-bold" data-i18n data-en="Create Patient Account" data-te="కొత్త ఖాతా సృష్టించండి">Create Patient Account</a>
                 </div>
                 <div style="font-size:12.5px; margin-top:4px;">
-                    <a href="{{ url_for('home') }}"><i class="fas fa-arrow-left mr-1"></i>Continue in Guest Demo Workspace</a>
+                    <a href="{{ url_for('home') }}"><i class="fas fa-arrow-left mr-1"></i><span data-i18n data-en="Continue in Guest Demo Workspace" data-te="గెస్ట్ మోడ్‌లో కొనసాగండి">Continue in Guest Demo Workspace</span></a>
                 </div>
             </div>
         </div>
@@ -67,6 +71,7 @@
 <script>
     function toggleLogin(type) {
         document.getElementById('usertype').value = type;
+        const lang = window.MediAI_Lang ? window.MediAI_Lang.get() : 'en';
 
         if (type === 'admin') {
             document.getElementById('btn-admin').classList.add('btn-primary', 'active');
@@ -74,10 +79,10 @@
             document.getElementById('btn-patient').classList.add('btn-outline-primary');
             document.getElementById('btn-patient').classList.remove('btn-primary', 'active');
 
-            document.getElementById('label-username').textContent = 'Username';
-            document.getElementById('username').placeholder = 'Enter username (admin)';
-            document.getElementById('label-password').textContent = 'Password';
-            document.getElementById('password').placeholder = 'Enter password';
+            document.getElementById('label-username').textContent = lang === 'te' ? 'యూజర్ పేరు' : 'Username';
+            document.getElementById('username').placeholder = lang === 'te' ? 'యూజర్ పేరు (admin)' : 'Enter username (admin)';
+            document.getElementById('label-password').textContent = lang === 'te' ? 'పాస్‌వర్డ్' : 'Password';
+            document.getElementById('password').placeholder = lang === 'te' ? 'పాస్‌వర్డ్ ఇవ్వండి' : 'Enter password';
             document.getElementById('footer-patient').style.display = 'none';
         } else {
             document.getElementById('btn-patient').classList.add('btn-primary', 'active');
@@ -85,13 +90,17 @@
             document.getElementById('btn-admin').classList.add('btn-outline-primary');
             document.getElementById('btn-admin').classList.remove('btn-primary', 'active');
 
-            document.getElementById('label-username').textContent = 'Patient ID or Name';
-            document.getElementById('username').placeholder = 'Enter ID or Name';
-            document.getElementById('label-password').textContent = 'Mobile Number';
-            document.getElementById('password').placeholder = 'Enter Registered Mobile Number';
+            document.getElementById('label-username').textContent = lang === 'te' ? 'రోగి ID లేదా పేరు' : 'Patient ID or Name';
+            document.getElementById('username').placeholder = lang === 'te' ? 'ID లేదా పేరు ఇవ్వండి' : 'Enter ID or Name';
+            document.getElementById('label-password').textContent = lang === 'te' ? 'మొబైల్ నంబర్' : 'Mobile Number';
+            document.getElementById('password').placeholder = lang === 'te' ? 'నమోదు చేసిన మొబైల్ నంబర్' : 'Enter Registered Mobile Number';
             document.getElementById('footer-patient').style.display = 'block';
         }
     }
+
+    window.addEventListener('mediai:langchange', function () {
+        toggleLogin(document.getElementById('usertype')?.value || 'admin');
+    });
 
     document.getElementById('btn-toggle-pw')?.addEventListener('click', function () {
         const pw = document.getElementById('password');

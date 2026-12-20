@@ -1,114 +1,259 @@
 {% extends "base.html" %}
 
-{% block title %}MediAI — Health Analysis Report{% endblock %}
+{% block title %}MediAI — Your Health Result{% endblock %}
 
 {% block content %}
-<div class="row justify-content-center">
-    <div class="col-md-10">
-        <div class="card">
-            <div class="card-body p-5">
-                <div class="text-center mb-4">
-                    <h2 class="text-primary font-weight-bold mb-1">ML Health Risk Analysis</h2>
-                    <p class="text-muted mb-0">13-Feature Unified Random Forest Clinical Classification</p>
-                </div>
+{% set tl = traffic_light if traffic_light is defined else ('green' if prediction == 'Healthy' else ('red' if (probability * 100) >= 65 else 'yellow')) %}
 
-                {% if prediction == 'Healthy' %}
-                <div class="mediai-alert alert-success text-center py-4" style="display:block;">
-                    <div style="font-size:44px; margin-bottom:8px;"><i class="fas fa-check-circle text-success"></i></div>
-                    <h2 class="font-weight-bold text-success mb-2">Healthy Baseline Profile</h2>
-                    <p class="mb-0">Your clinical markers align with a low-risk healthy profile. Continue regular preventive monitoring.</p>
-                </div>
-                {% else %}
-                <div class="mediai-alert alert-danger text-center py-4" style="display:block;">
-                    <div style="font-size:44px; margin-bottom:8px;"><i class="fas fa-exclamation-triangle text-danger"></i></div>
-                    <div style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em;">Potential Risk Flagged</div>
-                    <h2 class="font-weight-bold my-2 text-danger">{{ prediction }}</h2>
-                    <p class="mb-3">Our 13-parameter clinical model identified risk patterns associated with <strong>{{ prediction }}</strong>. Recommended Specialist: <strong>{{ recommended_specialist }}</strong>.</p>
-                    <a href="{{ url_for('find_doctor', specialization=recommended_specialist) }}" class="btn btn-danger btn-lg">
-                        <i class="fas fa-user-md"></i> Consult {{ recommended_specialist }}
-                    </a>
-                </div>
-                {% endif %}
-
-                <div class="row mt-4">
-                    <div class="col-md-6 mb-3">
-                        <div class="card h-100 mb-0">
-                            <div class="card-body">
-                                <h5 class="text-primary font-weight-bold mb-3">Top Model Confidence</h5>
-                                <div class="progress mb-2" style="height:26px;">
-                                    <div class="progress-bar {% if prediction == 'Healthy' %}bg-success{% else %}bg-danger{% endif %}"
-                                         role="progressbar"
-                                         style="width: {{ (probability * 100)|round(1) }}%;">
-                                        <strong>{{ (probability * 100)|round(1) }}%</strong>
-                                    </div>
-                                </div>
-                                <small class="text-muted">Confidence across the 8 trained clinical classes.</small>
-
-                                <div class="mt-4" style="display:flex; flex-direction:column; gap:8px;">
-                                    <a href="{{ url_for('generate_report') }}" class="btn btn-primary">
-                                        <i class="fas fa-file-medical-alt"></i> Generate Printable Clinical Report
-                                    </a>
-                                    <a href="{{ url_for('predict_page') }}" class="btn btn-outline-primary">
-                                        <i class="fas fa-redo"></i> Run Another Assessment
-                                    </a>
-                                    <a href="{{ url_for('home') }}" class="btn btn-outline-secondary">
-                                        <i class="fas fa-th-large"></i> Return to Smart Workspace
-                                    </a>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="col-md-6 mb-3">
-                        <div class="card h-100 mb-0">
-                            <div class="card-body">
-                                <h5 class="text-primary font-weight-bold mb-3">Condition Probability Breakdown</h5>
-                                <canvas id="probChart" height="220"></canvas>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                {% if key_risk_drivers %}
-                <div class="card mt-3 mb-0">
-                    <div class="card-body">
-                        <div class="d-flex justify-content-between align-items-center mb-3" style="flex-wrap:wrap; gap:8px;">
-                            <h5 class="text-primary font-weight-bold mb-0">
-                                <i class="fas fa-microscope mr-1"></i> Key Risk Drivers (SHAP Explainable AI)
-                            </h5>
-                            <span class="badge badge-info">Top {{ key_risk_drivers|length }} Feature Contributions</span>
-                        </div>
-                        <div class="row">
-                            {% set max_imp = (key_risk_drivers | map(attribute='impact') | max) or 0.01 %}
-                            {% for driver in key_risk_drivers %}
-                            <div class="col-md-6 mb-3">
-                                <div class="xai-driver-item" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:10px 12px;">
-                                    <div class="xai-driver-meta">
-                                        <span>
-                                            <span class="xai-driver-name">{{ driver.label }}</span>
-                                            <span class="xai-driver-val">({{ driver.value }}{% if driver.unit %} {{ driver.unit }}{% endif %})</span>
-                                        </span>
-                                        <span class="xai-driver-badge {{ driver.direction }}">
-                                            {% if driver.direction == 'increases_risk' %}
-                                                +{{ (driver.impact * 100)|round(1) }}% Risk
-                                            {% else %}
-                                                -{{ (driver.impact * 100)|round(1) }}% Protective
-                                            {% endif %}
-                                        </span>
-                                    </div>
-                                    <div class="xai-bar-track">
-                                        <div class="xai-bar-fill {{ driver.direction }}"
-                                             style="width: {{ ((driver.impact / max_imp) * 100)|round(0)|int if max_imp > 0 else 20 }}%;"></div>
-                                    </div>
-                                </div>
-                            </div>
-                            {% endfor %}
-                        </div>
-                    </div>
-                </div>
-                {% endif %}
-
+<div class="card">
+    <div class="card-body p-5">
+        <!-- Traffic-Light Risk Banner -->
+        <div class="traffic-light-banner {{ tl }}">
+            <div class="traffic-light-dots" aria-hidden="true">
+                <span class="tl-dot red {% if tl == 'red' %}lit{% endif %}"></span>
+                <span class="tl-dot yellow {% if tl == 'yellow' %}lit{% endif %}"></span>
+                <span class="tl-dot green {% if tl == 'green' %}lit{% endif %}"></span>
             </div>
+
+            {% if tl == 'green' %}
+                <h1 class="mb-2" style="font-size:clamp(26px, 3vw, 34px);" data-i18n
+                    data-en="Low Risk — Your Health Markers Look Good"
+                    data-te="తక్కువ ప్రమాదం — మీ ఆరోగ్య సూచికలు బాగున్నాయి">
+                    Low Risk — Your Health Markers Look Good
+                </h1>
+            {% elif tl == 'yellow' %}
+                <h1 class="mb-2" style="font-size:clamp(26px, 3vw, 34px);" data-i18n
+                    data-en="Moderate Attention Needed — {{ prediction }}"
+                    data-te="మధ్యస్థ శ్రద్ధ అవసరం — {{ prediction }}">
+                    Moderate Attention Needed — {{ prediction }}
+                </h1>
+            {% else %}
+                <h1 class="mb-2" style="font-size:clamp(26px, 3vw, 34px);" data-i18n
+                    data-en="Priority Checkup Recommended — {{ prediction }}"
+                    data-te="త్వరగా వైద్య పరీక్ష అవసరం — {{ prediction }}">
+                    Priority Checkup Recommended — {{ prediction }}
+                </h1>
+            {% endif %}
+
+            <p style="font-size:18px; max-width:700px; margin:8px auto 14px;"
+               data-i18n
+               data-en="{% if prediction == 'Healthy' %}Your health measurements look balanced. Keep eating home food, walking daily, and getting routine checkups.{% elif tl == 'yellow' %}Your values show moderate signs linked to {{ prediction }}. A routine visit with a {{ recommended_specialist }} is a wise step.{% else %}Your measurements show strong patterns linked to {{ prediction }}. Please consult a {{ recommended_specialist }} soon for a proper checkup.{% endif %}"
+               data-te="{% if prediction == 'Healthy' %}మీ ఆరోగ్య విలువలు సమతుల్యంగా ఉన్నాయి. మంచి ఇంటి ఆహారం, రోజువారీ నడక మరియు సాధారణ పరీక్షలు కొనసాగించండి.{% elif tl == 'yellow' %}మీ విలువల్లో {{ prediction }} సంబంధిత మధ్యస్థ మార్పులు కనిపిస్తున్నాయి. {{ recommended_specialist }} ను కలవడం మంచిది.{% else %}మీ విలువల్లో {{ prediction }} ప్రమాద సూచనలు స్పష్టంగా ఉన్నాయి. దయచేసి త్వరగా {{ recommended_specialist }} ను సంప్రదించండి.{% endif %}">
+                {% if summary_text is defined %}{{ summary_text }}{% else %}Model confidence: {{ (probability * 100)|round(1) }}%{% endif %}
+            </p>
+
+            <div class="mb-4" style="font-size:15.5px; font-weight:700;">
+                <span data-i18n data-en="Confidence Score:" data-te="నమ్మక శాతం:">Confidence Score:</span>
+                <strong>{{ (probability * 100)|round(1) }}%</strong>
+                &middot;
+                <span data-i18n data-en="Suggested Doctor:" data-te="సూచించిన వైద్యులు:">Suggested Doctor:</span>
+                <strong>{{ recommended_specialist }}</strong>
+            </div>
+
+            <!-- Prominent Consult Recommended Specialist CTA -->
+            <div style="display:flex; justify-content:center; gap:12px; flex-wrap:wrap;">
+                <a href="{{ url_for('find_doctor', specialization=recommended_specialist) }}"
+                   class="btn {% if tl == 'red' %}btn-danger{% else %}btn-primary{% endif %} btn-lg">
+                    <i class="fas fa-user-md"></i>
+                    <span data-i18n
+                          data-en="Consult Recommended Specialist Now ({{ recommended_specialist }})"
+                          data-te="ఇప్పుడే {{ recommended_specialist }} ను సంప్రదించండి">
+                        Consult Recommended Specialist Now ({{ recommended_specialist }})
+                    </span>
+                </a>
+            </div>
+        </div>
+
+        {% if needs_physician_review %}
+        <div class="hitl-verification-banner" id="result-hitl-banner">
+            <div>
+                <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:4px;">
+                    <span class="hitl-pill">
+                        <i class="fas fa-user-shield"></i>
+                        <span data-i18n data-en="Queued for Doctor Verification" data-te="డాక్టర్ పరిశీలనకు పంపబడింది">
+                            Queued for Doctor Verification
+                        </span>
+                    </span>
+                    {% if review_id %}
+                    <small style="font-weight:700;">Review #{{ review_id }}</small>
+                    {% endif %}
+                </div>
+                <div style="font-size:15px;">
+                    {{ flag_reason or 'Flagged for human clinician review due to moderate model confidence or conflicting clinical markers.' }}
+                </div>
+            </div>
+            <a href="{{ url_for('doctor_brief') }}" class="btn btn-outline-primary btn-sm">
+                <i class="fas fa-file-medical-alt"></i>
+                <span data-i18n data-en="View Handoff Brief" data-te="డాక్టర్ సారాంశం చూడండి">View Handoff Brief</span>
+            </a>
+        </div>
+        {% endif %}
+
+        <!-- SHAP "Why This Result?" Simple Visual Breakdown -->
+        {% if key_risk_drivers %}
+        <div class="card mb-4">
+            <div class="card-header">
+                <h3 class="card-title mb-0 text-primary" data-i18n
+                    data-en="Why This Result? (Top Contributing Factors)"
+                    data-te="ఈ ఫలితం ఎందుకు వచ్చింది? (ప్రధాన కారణాలు)">
+                    Why This Result? (Top Contributing Factors)
+                </h3>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    {% set max_imp = (key_risk_drivers | map(attribute='impact') | max) or 0.01 %}
+                    {% for driver in key_risk_drivers %}
+                    <div class="col-md-6 mb-3">
+                        <div class="xai-driver-item" style="background:#f8fafc; border:1px solid #dce5e3; border-radius:12px; padding:14px 16px;">
+                            <div class="xai-driver-meta">
+                                <span>
+                                    <span class="xai-driver-name"
+                                          data-i18n
+                                          data-en="{{ driver.label }}"
+                                          data-te="{{ driver.label_te if driver.label_te is defined else driver.label }}">
+                                        {{ driver.label }}
+                                    </span>
+                                    <span class="xai-driver-val">({{ driver.value }}{% if driver.unit %} {{ driver.unit }}{% endif %})</span>
+                                </span>
+                                <span class="xai-driver-badge {{ driver.direction }}">
+                                    {% if driver.direction == 'increases_risk' %}
+                                        <span data-i18n data-en="Pushed Risk Up (+{{ (driver.impact * 100)|round(1) }}%)" data-te="ప్రమాదం పెంచింది (+{{ (driver.impact * 100)|round(1) }}%)">
+                                            Pushed Risk Up (+{{ (driver.impact * 100)|round(1) }}%)
+                                        </span>
+                                    {% else %}
+                                        <span data-i18n data-en="Helped Protect You (-{{ (driver.impact * 100)|round(1) }}%)" data-te="రక్షణ ఇచ్చింది (-{{ (driver.impact * 100)|round(1) }}%)">
+                                            Helped Protect You (-{{ (driver.impact * 100)|round(1) }}%)
+                                        </span>
+                                    {% endif %}
+                                </span>
+                            </div>
+                            <div class="xai-bar-track">
+                                <div class="xai-bar-fill {{ driver.direction }}"
+                                     style="width: {{ ((driver.impact / max_imp) * 100)|round(0)|int if max_imp > 0 else 20 }}%;"></div>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- AI Agent Reasoning Steps (Collapsible Pipeline Summary) -->
+        <details class="agent-trace-details mb-4">
+            <summary class="agent-trace-summary">
+                <span>
+                    <i class="fas fa-project-diagram text-primary mr-2"></i>
+                    <span data-i18n data-en="AI Agent Reasoning Steps (ML + SHAP -> Confidence Gate -> Specialist -> SBAR)"
+                          data-te="AI ఏజెంట్ విశ్లేషణ దశలు (ML + SHAP -> డాక్టర్ తనిఖీ -> నిపుణుడు -> SBAR)">
+                        AI Agent Reasoning Steps (ML + SHAP -> Confidence Gate -> Specialist -> SBAR)
+                    </span>
+                </span>
+                <span class="text-muted" style="font-size:13px;" data-i18n data-en="Expand" data-te="వివరంగా చూడండి">Expand</span>
+            </summary>
+            <div class="agent-trace-timeline">
+                <div class="agent-step-card">
+                    <strong>1. ML + SHAP Risk Engine</strong>
+                    <div class="text-muted" style="font-size:14px;">
+                        Evaluated 13 clinical parameters -> Predicted <strong>{{ prediction }}</strong> ({{ (probability * 100)|round(1) }}%) with top SHAP contributors.
+                    </div>
+                </div>
+                <div class="agent-step-card">
+                    <strong>2. Confidence-Gated Safety Check</strong>
+                    <div class="text-muted" style="font-size:14px;">
+                        {% if needs_physician_review %}
+                            <span style="color:#b45309; font-weight:700;">Queued for Doctor Verification</span> — {{ flag_reason }}
+                        {% else %}
+                            High model confidence (&ge;70%) with consistent vital alignment.
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="agent-step-card">
+                    <strong>3. Specialist Match &amp; SBAR Handoff Ready</strong>
+                    <div class="text-muted" style="font-size:14px;">
+                        Matched specialist: <strong>{{ recommended_specialist }}</strong>. Printable 1-page SBAR doctor brief ready.
+                    </div>
+                </div>
+            </div>
+        </details>
+
+        <!-- 7-Day Personalized Care Plan Generator -->
+        <div class="card mb-4" style="border:2px solid #99f6e4; background:linear-gradient(135deg, #ffffff 0%, #f0fdfa 100%);">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center" style="flex-wrap:wrap; gap:12px;">
+                    <div>
+                        <h4 class="text-primary font-weight-bold mb-1" data-i18n
+                            data-en="Turn This Result Into a Simple Weekly Routine"
+                            data-te="ఈ ఫలితం ఆధారంగా 7-రోజుల ఆహార &amp; ఆరోగ్య ప్రణాళిక పొందండి">
+                            Turn This Result Into a Simple Weekly Routine
+                        </h4>
+                        <p class="text-muted mb-0" style="font-size:15.5px;" data-i18n
+                           data-en="Get a 7-day Indian home food, walking, and daily habit checklist tailored to your result."
+                           data-te="మీ ఫలితానికి తగిన 7-రోజుల ఇంటి ఆహారం మరియు నడక ప్రణాళికను వెంటనే పొందండి.">
+                            Get a 7-day Indian home food, walking, and daily habit checklist tailored to your result.
+                        </p>
+                    </div>
+                    <button type="button" class="btn btn-primary btn-lg" id="btn-generate-care-plan">
+                        <i class="fas fa-calendar-check"></i>
+                        <span data-i18n data-en="Generate My 7-Day Care Plan" data-te="నా 7-రోజుల ప్రణాళిక తయారు చేయండి">
+                            Generate My 7-Day Care Plan
+                        </span>
+                    </button>
+                </div>
+
+                <div id="result-care-plan-container" style="display:none; margin-top:20px;"></div>
+            </div>
+        </div>
+
+        <!-- Quick Actions + Probability Chart -->
+        <div class="row">
+            <div class="col-md-5 mb-3">
+                <div class="card h-100 mb-0">
+                    <div class="card-body">
+                        <h4 class="text-primary font-weight-bold mb-3" data-i18n
+                            data-en="Next Helpful Steps"
+                            data-te="తదుపరి చర్యలు">
+                            Next Helpful Steps
+                        </h4>
+                        <div style="display:flex; flex-direction:column; gap:10px;">
+                            <a href="{{ url_for('doctor_brief') }}" class="btn btn-primary">
+                                <i class="fas fa-file-medical-alt"></i>
+                                <span data-i18n data-en="Prepare Doctor Visit Brief (SBAR PDF)" data-te="డాక్టర్ సందర్శన సారాంశం (SBAR PDF)">Prepare Doctor Visit Brief (SBAR PDF)</span>
+                            </a>
+                            <a href="{{ url_for('predict_page') }}" class="btn btn-outline-primary">
+                                <i class="fas fa-redo"></i>
+                                <span data-i18n data-en="Check Again" data-te="మళ్ళీ పరీక్షించండి">Check Again</span>
+                            </a>
+                            <a href="{{ url_for('home') }}" class="btn btn-outline-secondary">
+                                <i class="fas fa-home"></i>
+                                <span data-i18n data-en="Back to Home" data-te="హోమ్‌కు వెళ్ళండి">Back to Home</span>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-7 mb-3">
+                <div class="card h-100 mb-0">
+                    <div class="card-body">
+                        <h4 class="text-primary font-weight-bold mb-3" data-i18n
+                            data-en="Detailed Condition Breakdown"
+                            data-te="వివరాల చార్ట్">
+                            Detailed Condition Breakdown
+                        </h4>
+                        <canvas id="probChart" height="190"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="ai-disclaimer mt-4">
+            <i class="fas fa-info-circle" style="margin-top:3px;"></i>
+            <span data-i18n
+                  data-en="MediAI provides supportive health screening only. Please share this result with a qualified doctor before making medical decisions."
+                  data-te="MediAI ప్రాథమిక ఆరోగ్య అంచనా మాత్రమే ఇస్తుంది. దయచేసి ఈ ఫలితాన్ని అర్హులైన వైద్యులకు చూపించి సలహా తీసుకోండి.">
+                MediAI provides supportive health screening only. Please share this result with a qualified doctor before making medical decisions.
+            </span>
         </div>
     </div>
 </div>
@@ -127,9 +272,9 @@
             data: {
                 labels: labels,
                 datasets: [{
-                    label: 'Probability (%)',
+                    label: 'Score (%)',
                     data: values,
-                    backgroundColor: labels.map(l => l === {{ prediction | tojson }} ? '#1565c0' : '#94a3b8'),
+                    backgroundColor: labels.map(l => l === {{ prediction | tojson }} ? '#0f766e' : '#cbd5e1'),
                     borderRadius: 6
                 }]
             },
@@ -137,9 +282,100 @@
                 indexAxis: 'y',
                 responsive: true,
                 plugins: { legend: { display: false } },
-                scales: {
-                    x: { beginAtZero: true, max: 100 }
+                scales: { x: { beginAtZero: true, max: 100 } }
+            }
+        });
+    }
+
+    // 7-Day Personalized Care Plan Generator on /result
+    const careBtn = document.getElementById('btn-generate-care-plan');
+    const careContainer = document.getElementById('result-care-plan-container');
+    const shapDrivers = {{ key_risk_drivers | tojson if key_risk_drivers is defined else '[]' }};
+
+    function esc(t) {
+        const d = document.createElement('div');
+        d.textContent = t == null ? '' : String(t);
+        return d.innerHTML;
+    }
+
+    if (careBtn && careContainer) {
+        careBtn.addEventListener('click', async function () {
+            careBtn.disabled = true;
+            const lang = window.MediAI_Lang ? window.MediAI_Lang.get() : 'en';
+            careContainer.style.display = 'block';
+            careContainer.innerHTML = `<p><i class="fas fa-spinner fa-spin text-primary mr-2"></i>${
+                lang === 'te' ? 'మీ 7-రోజుల ప్రణాళిక సిద్ధమవుతోంది...' : 'Building your personalized 7-day Indian care plan...'
+            }</p>`;
+
+            try {
+                const res = await fetch('/api/care_plan/generate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        disease: {{ prediction | tojson }},
+                        key_risk_drivers: shapDrivers,
+                        language: lang
+                    })
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    careContainer.innerHTML = '<div class="mediai-alert alert-danger">Could not generate care plan.</div>';
+                    return;
                 }
+
+                const days = data.days || [];
+                const planId = data.plan_id;
+                careContainer.innerHTML = `
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between mb-1" style="font-weight:700; font-size:15px;">
+                            <span>${lang === 'te' ? 'వారపు పురోగతి' : 'Weekly Progress'}</span>
+                            <span id="res-plan-prog-lbl">0 / ${days.length} Days (0%)</span>
+                        </div>
+                        <div class="progress" style="height:16px;">
+                            <div class="progress-bar bg-success" id="res-plan-prog-bar" style="width:0%;"></div>
+                        </div>
+                    </div>
+                    <div class="row">
+                        ${days.map(d => `
+                            <div class="col-md-6 mb-3">
+                                <label style="display:flex; gap:12px; align-items:flex-start; background:#ffffff; border:2px solid #dce5e3; border-radius:12px; padding:14px; cursor:pointer; height:100%;">
+                                    <input type="checkbox" class="res-care-cb" data-day="${d.day}" style="width:22px; height:22px; margin-top:3px; accent-color:#0f766e;">
+                                    <div>
+                                        <div style="font-weight:800; color:#0f766e; margin-bottom:4px;">Day ${esc(d.day)}</div>
+                                        <div style="font-size:15px; margin-bottom:4px;"><strong>${lang === 'te' ? 'ఆహారం:' : 'Diet:'}</strong> ${esc(d.diet_tip)}</div>
+                                        <div style="font-size:14.5px; color:#334155; margin-bottom:2px;"><strong>${lang === 'te' ? 'నడక:' : 'Activity:'}</strong> ${esc(d.activity_goal)}</div>
+                                        <div style="font-size:14px; color:#526377;"><strong>${lang === 'te' ? 'అలవాటు:' : 'Habit:'}</strong> ${esc(d.habit_focus)}</div>
+                                    </div>
+                                </label>
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+
+                careContainer.querySelectorAll('.res-care-cb').forEach(function (cb) {
+                    cb.addEventListener('change', async function () {
+                        const day = parseInt(cb.getAttribute('data-day'), 10);
+                        const togRes = await fetch('/api/care_plan/toggle_day', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ plan_id: planId, day: day })
+                        });
+                        const togData = await togRes.json();
+                        if (togRes.ok) {
+                            const cnt = (togData.completed_days || []).length;
+                            const pct = togData.progress_pct || 0;
+                            document.getElementById('res-plan-prog-lbl').textContent = `${cnt} / 7 Days (${pct}%)`;
+                            document.getElementById('res-plan-prog-bar').style.width = `${pct}%`;
+                            const lbl = cb.closest('label');
+                            if (lbl) {
+                                lbl.style.background = cb.checked ? '#ecfdf5' : '#ffffff';
+                                lbl.style.borderColor = cb.checked ? '#6ee7b7' : '#dce5e3';
+                            }
+                        }
+                    });
+                });
+            } finally {
+                careBtn.disabled = false;
             }
         });
     }

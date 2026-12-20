@@ -16,13 +16,48 @@
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
         {% if view_only %}
         <a href="{{ url_for('dashboard') }}" class="btn btn-outline-secondary"><i class="fas fa-arrow-left"></i> Admin Dashboard</a>
+        <a href="{{ url_for('api_export_fhir', patient_id=patient.get('Patient ID')) }}" class="btn btn-outline-primary">
+            <i class="fas fa-code"></i> Export HL7 FHIR R4 JSON
+        </a>
         {% else %}
         <a href="{{ url_for('home') }}" class="btn btn-outline-primary"><i class="fas fa-robot"></i> AI Workspace</a>
         <a href="{{ url_for('predict_page') }}" class="btn btn-primary"><i class="fas fa-stethoscope"></i> New Assessment</a>
-        <a href="{{ url_for('generate_report') }}" class="btn btn-outline-secondary"><i class="fas fa-print"></i> Printable Report</a>
+        <a href="{{ url_for('doctor_brief') }}" class="btn btn-outline-primary"><i class="fas fa-file-medical-alt"></i> Prepare Doctor Visit Brief (SBAR PDF)</a>
+        <a href="{{ url_for('api_export_fhir', patient_id=patient.get('Patient ID')) }}" class="btn btn-outline-secondary">
+            <i class="fas fa-code"></i> Export HL7 FHIR R4 JSON
+        </a>
         {% endif %}
     </div>
 </div>
+
+<!-- Health Trend Insights Banner -->
+{% if trend_analysis is defined %}
+<div class="card mb-4" style="border-left: 5px solid {% if trend_analysis.alerts and trend_analysis.alerts[0].severity == 'warning' %}#d97706{% else %}#0f766e{% endif %};">
+    <div class="card-body">
+        <div class="d-flex justify-content-between align-items-center mb-2" style="flex-wrap:wrap; gap:8px;">
+            <h4 class="text-primary font-weight-bold mb-0">
+                <i class="fas fa-wave-square mr-2"></i>
+                <span data-i18n data-en="Health Trend Insights" data-te="ఆరోగ్య మార్పుల విశ్లేషణ">Health Trend Insights</span>
+            </h4>
+            <span class="badge badge-info" data-i18n data-en="Longitudinal Health Twin" data-te="దీర్ఘకాలిక ఆరోగ్య పరిశీలన">Longitudinal Health Twin</span>
+        </div>
+        {% if trend_analysis.alerts %}
+            {% for alert in trend_analysis.alerts %}
+            <div class="mediai-alert {% if alert.severity == 'warning' %}alert-warning{% else %}alert-success{% endif %} mb-2">
+                <span>
+                    <i class="fas {% if alert.direction == 'rising' %}fa-arrow-up{% else %}fa-check-circle{% endif %} mr-2"></i>
+                    <span data-i18n data-en="{{ alert.message }}" data-te="{{ alert.message_te }}">{{ alert.message }}</span>
+                </span>
+            </div>
+            {% endfor %}
+        {% else %}
+            <div class="mediai-alert alert-info mb-0">
+                <span data-i18n data-en="{{ trend_analysis.summary }}" data-te="{{ trend_analysis.summary_te }}">{{ trend_analysis.summary }}</span>
+            </div>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
 
 <!-- Patient Profile & Quick Stats -->
 <div class="row mb-4">
@@ -59,6 +94,74 @@
                 {% endif %}
             </div>
         </div>
+    </div>
+</div>
+
+<!-- 7-Day Personalized Care Plan & Checklist -->
+<div class="card mb-4" id="care-plan-section">
+    <div class="card-header d-flex justify-content-between align-items-center" style="flex-wrap:wrap; gap:10px;">
+        <div>
+            <h4 class="card-title mb-0 text-primary">
+                <i class="fas fa-calendar-check mr-2"></i>
+                <span data-i18n data-en="7-Day Personalized Care Plan" data-te="7-రోజుల వ్యక్తిగత ఆరోగ్య ప్రణాళిక">7-Day Personalized Care Plan</span>
+            </h4>
+            {% if care_plan %}
+            <small class="text-muted">Focus: <strong>{{ care_plan.condition_focus }}</strong></small>
+            {% endif %}
+        </div>
+        {% if not view_only %}
+        <button type="button" class="btn btn-primary btn-sm" id="btn-dash-generate-plan">
+            <i class="fas fa-magic"></i>
+            <span data-i18n data-en="{% if care_plan %}Refresh 7-Day Plan{% else %}Generate My 7-Day Care Plan{% endif %}"
+                  data-te="{% if care_plan %}కొత్త 7-రోజుల ప్లాన్ తయారు చేయండి{% else %}నా 7-రోజుల ప్లాన్ తయారు చేయండి{% endif %}">
+                {% if care_plan %}Refresh 7-Day Plan{% else %}Generate My 7-Day Care Plan{% endif %}
+            </span>
+        </button>
+        {% endif %}
+    </div>
+    <div class="card-body" id="care-plan-body">
+        {% if care_plan and care_plan.plan and care_plan.plan.days %}
+            {% set done_count = care_plan.completed_days|length %}
+            {% set pct = ((done_count / 7) * 100)|round(0)|int %}
+            <div class="mb-3">
+                <div class="d-flex justify-content-between mb-1" style="font-size:14.5px; font-weight:700;">
+                    <span data-i18n data-en="Weekly Completion Progress" data-te="వారపు పురోగతి">Weekly Completion Progress</span>
+                    <span id="care-plan-progress-label">{{ done_count }} / 7 Days ({{ pct }}%)</span>
+                </div>
+                <div class="progress" style="height:18px;">
+                    <div class="progress-bar bg-success" id="care-plan-progress-bar" role="progressbar" style="width: {{ pct }}%;"></div>
+                </div>
+            </div>
+
+            <div class="row" id="care-plan-days-grid">
+                {% for item in care_plan.plan.days %}
+                {% set is_done = item.day in care_plan.completed_days %}
+                <div class="col-md-6 mb-3">
+                    <label style="display:flex; gap:12px; align-items:flex-start; background:{% if is_done %}#ecfdf5{% else %}#f8fafc{% endif %}; border:2px solid {% if is_done %}#6ee7b7{% else %}#dce5e3{% endif %}; border-radius:12px; padding:14px; cursor:pointer; height:100%;">
+                        <input type="checkbox"
+                               class="care-day-checkbox"
+                               data-plan-id="{{ care_plan.id }}"
+                               data-day="{{ item.day }}"
+                               {% if is_done %}checked{% endif %}
+                               {% if view_only %}disabled{% endif %}
+                               style="width:22px; height:22px; margin-top:3px; accent-color:#0f766e;">
+                        <div>
+                            <div style="font-weight:800; color:#0f766e; margin-bottom:4px;">Day {{ item.day }}</div>
+                            <div style="font-size:15px; margin-bottom:4px;"><strong>Diet:</strong> {{ item.diet_tip }}</div>
+                            <div style="font-size:14.5px; color:#334155; margin-bottom:2px;"><strong>Walk / Activity:</strong> {{ item.activity_goal }}</div>
+                            <div style="font-size:14px; color:#526377;"><strong>Habit:</strong> {{ item.habit_focus }}</div>
+                        </div>
+                    </label>
+                </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p class="text-muted mb-0" id="care-plan-empty-note" data-i18n
+               data-en="No 7-day care plan generated yet. Click the button above to get a practical Indian diet &amp; walking routine."
+               data-te="ఇంకా 7-రోజుల ఆరోగ్య ప్రణాళిక తయారు చేయలేదు. పై బటన్‌ను నొక్కండి.">
+                No 7-day care plan generated yet. Click the button above to get a practical Indian diet &amp; walking routine.
+            </p>
+        {% endif %}
     </div>
 </div>
 
@@ -148,6 +251,55 @@
                 scales: {
                     y: { beginAtZero: true, max: 100 }
                 }
+            }
+        });
+    }
+
+    // 7-Day Care Plan interactive checklist & generator
+    function bindCheckboxes() {
+        document.querySelectorAll('.care-day-checkbox').forEach(function (cb) {
+            cb.addEventListener('change', async function () {
+                const planId = cb.getAttribute('data-plan-id');
+                const day = parseInt(cb.getAttribute('data-day'), 10);
+                const res = await fetch('/api/care_plan/toggle_day', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ plan_id: planId ? parseInt(planId, 10) : null, day: day })
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    const cnt = (data.completed_days || []).length;
+                    const pct = data.progress_pct || 0;
+                    const lbl = document.getElementById('care-plan-progress-label');
+                    const bar = document.getElementById('care-plan-progress-bar');
+                    if (lbl) lbl.textContent = `${cnt} / 7 Days (${pct}%)`;
+                    if (bar) bar.style.width = `${pct}%`;
+                    const cardLabel = cb.closest('label');
+                    if (cardLabel) {
+                        cardLabel.style.background = cb.checked ? '#ecfdf5' : '#f8fafc';
+                        cardLabel.style.borderColor = cb.checked ? '#6ee7b7' : '#dce5e3';
+                    }
+                }
+            });
+        });
+    }
+    bindCheckboxes();
+
+    const genBtn = document.getElementById('btn-dash-generate-plan');
+    if (genBtn) {
+        genBtn.addEventListener('click', async function () {
+            genBtn.disabled = true;
+            const lang = window.MediAI_Lang ? window.MediAI_Lang.get() : 'en';
+            const latestDisease = recordHistory.length > 0 ? recordHistory[recordHistory.length - 1].Disease : 'Healthy';
+            try {
+                const res = await fetch('/api/care_plan/generate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ disease: latestDisease, language: lang })
+                });
+                if (res.ok) window.location.reload();
+            } finally {
+                genBtn.disabled = false;
             }
         });
     }

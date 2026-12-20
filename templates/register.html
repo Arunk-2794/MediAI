@@ -7,36 +7,36 @@
     <div class="col-md-8" style="max-width: 620px;">
         <div class="card">
             <div class="card-header text-center">
-                <h3 class="card-title mb-1" style="color:#0c2340;">Create Patient Account</h3>
-                <p class="text-muted mb-0" style="font-size:13px;">Register to save longitudinal screenings, vitals, and clinical reports.</p>
+                <h3 class="card-title mb-1" style="color:#0c2340;" data-i18n data-en="Create Patient Account" data-te="కొత్త రోగి ఖాతా సృష్టించండి">Create Patient Account</h3>
+                <p class="text-muted mb-0" style="font-size:13px;" data-i18n data-en="Register to save longitudinal screenings, vitals, and clinical reports." data-te="మీ ఆరోగ్య పరీక్షలు మరియు నివేదికలను భద్రపరచడానికి నమోదు చేసుకోండి.">Register to save longitudinal screenings, vitals, and clinical reports.</p>
             </div>
             <div class="card-body">
                 <form action="{{ url_for('register') }}" method="POST">
                     <div class="row">
                         <div class="col-md-6 form-group">
-                            <label for="reg-name">Full Name</label>
+                            <label for="reg-name" data-i18n data-en="Full Name" data-te="పూర్తి పేరు">Full Name</label>
                             <input type="text" id="reg-name" name="name" class="form-control" required>
                         </div>
                         <div class="col-md-6 form-group">
-                            <label for="reg-age">Age</label>
+                            <label for="reg-age" data-i18n data-en="Age" data-te="వయస్సు">Age</label>
                             <input type="number" id="reg-age" name="age" class="form-control" min="1" max="120" required>
                         </div>
                         <div class="col-md-6 form-group">
-                            <label for="reg-gender">Gender</label>
+                            <label for="reg-gender" data-i18n data-en="Gender" data-te="లింగం">Gender</label>
                             <select id="reg-gender" name="gender" class="form-control" required>
-                                <option value="Male">Male</option>
-                                <option value="Female">Female</option>
-                                <option value="Other">Other</option>
+                                <option value="Male" data-i18n data-en="Male" data-te="పురుషుడు">Male</option>
+                                <option value="Female" data-i18n data-en="Female" data-te="స్త్రీ">Female</option>
+                                <option value="Other" data-i18n data-en="Other" data-te="ఇతర">Other</option>
                             </select>
                         </div>
                         <div class="col-md-6 form-group">
-                            <label for="reg-contact">Mobile Number (Used as Login Password)</label>
+                            <label for="reg-contact" data-i18n data-en="Mobile Number (Used as Login Password)" data-te="మొబైల్ నంబర్ (లాగిన్ పాస్‌వర్డ్‌గా ఉపయోగపడుతుంది)">Mobile Number (Used as Login Password)</label>
                             <input type="text" id="reg-contact" name="contact" class="form-control" required>
                         </div>
                         <div class="col-md-6 form-group">
-                            <label for="reg-blood">Blood Group</label>
+                            <label for="reg-blood" data-i18n data-en="Blood Group" data-te="బ్లడ్ గ్రూప్">Blood Group</label>
                             <select id="reg-blood" name="blood_group" class="form-control" required>
-                                <option value="" disabled selected>Select Blood Group</option>
+                                <option value="" disabled selected data-i18n data-en="Select Blood Group" data-te="బ్లడ్ గ్రూప్ ఎంచుకోండి">Select Blood Group</option>
                                 <option value="A+">A+</option>
                                 <option value="A-">A-</option>
                                 <option value="B+">B+</option>
@@ -48,18 +48,19 @@
                             </select>
                         </div>
                         <div class="col-md-6 form-group">
-                            <label for="reg-city">City / Village</label>
-                            <input type="text" id="reg-city" name="city_village" class="form-control" placeholder="e.g., Hyderabad">
+                            <label for="reg-city" data-i18n data-en="City / Village" data-te="నగరం / గ్రామం">City / Village</label>
+                            <input type="text" id="reg-city" name="city_village" class="form-control" data-i18n-placeholder data-en-ph="e.g., Hyderabad" data-te-ph="ఉదా., హైదరాబాద్" placeholder="e.g., Hyderabad">
                         </div>
                     </div>
 
                     <button class="btn btn-primary btn-block mt-2" type="submit">
-                        <i class="fas fa-user-plus"></i> Create Patient Account
+                        <i class="fas fa-user-plus"></i> <span data-i18n data-en="Create Patient Account" data-te="ఖాతా సృష్టించండి">Create Patient Account</span>
                     </button>
                 </form>
             </div>
             <div class="card-footer text-center" style="font-size:13px;">
-                Already registered? <a href="{{ url_for('login') }}" class="font-weight-bold">Go to Login</a>
+                <span data-i18n data-en="Already registered?" data-te="ఇప్పటికే ఖాతా ఉందా?">Already registered?</span>
+                <a href="{{ url_for('login') }}" class="font-weight-bold" data-i18n data-en="Go to Login" data-te="లాగిన్ పేజీకి వెళ్ళండి">Go to Login</a>
             </div>
         </div>
     </div>

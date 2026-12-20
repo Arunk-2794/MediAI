@@ -18,19 +18,19 @@ except ImportError:
     HAS_SHAP = False
 
 FEATURE_METADATA: dict[str, dict[str, str]] = {
-    "Age": {"label": "Age", "unit": "yrs"},
-    "Gender": {"label": "Gender", "unit": ""},
-    "BMI": {"label": "BMI", "unit": ""},
-    "BloodPressure_Systolic": {"label": "Systolic BP", "unit": "mmHg"},
-    "BloodPressure_Diastolic": {"label": "Diastolic BP", "unit": "mmHg"},
-    "Glucose_Fasting_mg_dL": {"label": "Fasting Glucose", "unit": "mg/dL"},
-    "Cholesterol_Total_mg_dL": {"label": "Total Cholesterol", "unit": "mg/dL"},
-    "Smoking": {"label": "Smoking Status", "unit": ""},
-    "AlcoholIntake": {"label": "Alcohol Intake", "unit": ""},
-    "PhysicalActivity": {"label": "Physical Activity", "unit": ""},
-    "DietQuality": {"label": "Diet Quality", "unit": ""},
-    "SleepHours": {"label": "Sleep Duration", "unit": "hrs"},
-    "FamilyHistory": {"label": "Family History", "unit": ""},
+    "Age": {"label": "Age", "label_te": "వయస్సు", "unit": "yrs"},
+    "Gender": {"label": "Gender", "label_te": "లింగం", "unit": ""},
+    "BMI": {"label": "Body Mass (BMI)", "label_te": "శరీర బరువు (BMI)", "unit": ""},
+    "BloodPressure_Systolic": {"label": "Upper BP", "label_te": "పై బీపీ (Systolic)", "unit": "mmHg"},
+    "BloodPressure_Diastolic": {"label": "Lower BP", "label_te": "కింది బీపీ (Diastolic)", "unit": "mmHg"},
+    "Glucose_Fasting_mg_dL": {"label": "Fasting Sugar", "label_te": "ఖాళీ కడుపు షుగర్", "unit": "mg/dL"},
+    "Cholesterol_Total_mg_dL": {"label": "Cholesterol", "label_te": "కొలెస్ట్రాల్", "unit": "mg/dL"},
+    "Smoking": {"label": "Smoking", "label_te": "ధూమపానం", "unit": ""},
+    "AlcoholIntake": {"label": "Alcohol", "label_te": "మద్యపానం", "unit": ""},
+    "PhysicalActivity": {"label": "Daily Activity", "label_te": "శారీరక శ్రమ", "unit": ""},
+    "DietQuality": {"label": "Diet Quality", "label_te": "ఆహార నాణ్యత", "unit": ""},
+    "SleepHours": {"label": "Sleep Hours", "label_te": "నిద్ర సమయం", "unit": "hrs"},
+    "FamilyHistory": {"label": "Family History", "label_te": "కుటుంబ వైద్య చరిత్ర", "unit": ""},
 }
 
 _EXPLORER: Any = None
@@ -99,6 +99,7 @@ def explain_prediction(
             {
                 "feature": col,
                 "label": meta["label"],
+                "label_te": meta.get("label_te", meta["label"]),
                 "value": raw_values.get(col, ""),
                 "unit": meta["unit"],
                 "impact": round(abs(raw_shap), 4),

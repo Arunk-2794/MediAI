@@ -1,231 +1,520 @@
 {% extends "base.html" %}
 
-{% block title %}MediAI — 13-Feature Clinical Risk Assessment{% endblock %}
+{% block title %}MediAI — 3-Step Health Checkup{% endblock %}
 
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-4" style="flex-wrap:wrap; gap:12px;">
     <div>
-        <h2 class="text-primary font-weight-bold mb-1">
-            <i class="fas fa-stethoscope mr-2"></i>Comprehensive 13-Factor Health Assessment
+        <h2 class="text-primary font-weight-bold mb-1" data-i18n
+            data-en="3-Step Guided Health Checkup"
+            data-te="3-దశల సులభ ఆరోగ్య పరీక్ష">
+            3-Step Guided Health Checkup
         </h2>
-        <p class="text-muted mb-0">Evaluates demographics, vitals, lab biomarkers, and lifestyle via our Random Forest model.</p>
+        <p class="text-muted mb-0" data-i18n
+           data-en="Answer a few simple questions or upload a lab report photo to get a clear color-coded result."
+           data-te="సులభమైన ప్రశ్నలకు సమాధానం ఇవ్వండి లేదా ల్యాబ్ రిపోర్ట్ ఫోటో అప్‌లోడ్ చేయండి.">
+            Answer a few simple questions or upload a lab report photo to get a clear color-coded result.
+        </p>
     </div>
     <a href="{{ url_for('home') }}" class="btn btn-outline-secondary">
-        <i class="fas fa-arrow-left"></i> Back to Workspace
+        <i class="fas fa-arrow-left"></i>
+        <span data-i18n data-en="Back to Home" data-te="హోమ్‌కు వెళ్ళండి">Back to Home</span>
     </a>
 </div>
 
-<div class="card">
-    <div class="card-body">
-        <div class="mb-3">
-            <div style="font-size:12px; font-weight:700; text-transform:uppercase; color:#64748b; margin-bottom:8px;">
-                Quick Clinical Demo Profiles
-            </div>
-            <div class="preset-bar">
-                <button type="button" class="preset-btn" data-preset="healthy">
-                    <i class="fas fa-check-circle text-success"></i> Healthy Baseline
-                </button>
-                <button type="button" class="preset-btn" data-preset="diabetes">
-                    <i class="fas fa-tint text-warning"></i> Cardiometabolic / Glycemic Risk
-                </button>
-                <button type="button" class="preset-btn" data-preset="hypertension">
-                    <i class="fas fa-heartbeat text-danger"></i> Hypertensive / Cardiac Profile
-                </button>
-            </div>
-        </div>
+<div class="wizard-card">
+    <!-- 3-Step Progress Indicator -->
+    <div class="wizard-steps-bar" role="tablist" aria-label="Checkup steps">
+        <button type="button" class="wizard-step-pill active" id="pill-step-1" data-step="1">
+            <span class="step-num">1</span>
+            <span data-i18n data-en="Basic Details" data-te="ప్రాథమిక వివరాలు">Basic Details</span>
+        </button>
+        <button type="button" class="wizard-step-pill" id="pill-step-2" data-step="2">
+            <span class="step-num">2</span>
+            <span data-i18n data-en="Daily Habits" data-te="రోజువారీ అలవాట్లు">Daily Habits</span>
+        </button>
+        <button type="button" class="wizard-step-pill" id="pill-step-3" data-step="3">
+            <span class="step-num">3</span>
+            <span data-i18n data-en="Lab &amp; BP Values" data-te="బీపీ &amp; ల్యాబ్ విలువలు">Lab &amp; BP Values</span>
+        </button>
+    </div>
 
-        <!-- Inline BMI Helper -->
-        <div class="mediai-alert alert-info mb-4" style="flex-wrap:wrap; gap:10px;">
-            <span><strong><i class="fas fa-calculator mr-1"></i>BMI Helper:</strong> Optional height &amp; weight converter</span>
-            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-                <input type="number" id="calc-height" placeholder="Height (cm)" class="form-control" style="width:120px; padding:5px 9px;">
-                <input type="number" id="calc-weight" placeholder="Weight (kg)" class="form-control" style="width:120px; padding:5px 9px;">
-                <button type="button" id="btn-calc-bmi" class="btn btn-primary btn-sm">Compute BMI</button>
-            </div>
-        </div>
+    <form action="{{ url_for('predict_result') }}" method="POST" id="wizard-predict-form">
+        <input type="hidden" name="language" id="wizard-language" value="en">
 
-        <!-- Multimodal Lab Report Vision Upload -->
-        <div class="lab-upload-zone" id="predict-lab-dropzone">
-            <div class="lab-upload-info">
-                <div class="lab-upload-icon"><i class="fas fa-file-medical"></i></div>
-                <div>
-                    <div style="font-weight:700; color:#0c2340; font-size:13.5px;">Upload Lab Report (Image / PDF)</div>
-                    <div style="font-size:12px; color:#475569;" id="predict-lab-status">
-                        Auto-fill Glucose, Cholesterol, BP &amp; flag abnormal markers via Gemini Vision (max 5 MB).
+        <!-- ==================== STEP 1: BASIC DETAILS ==================== -->
+        <div class="wizard-panel active" id="wizard-step-1">
+            <h3 class="mb-3" style="color:#0f172a;" data-i18n
+                data-en="Step 1: Basic Details &amp; Auto-BMI"
+                data-te="దశ 1: వయస్సు, లింగం &amp; ఎత్తు/బరువు">
+                Step 1: Basic Details &amp; Auto-BMI
+            </h3>
+
+            <div class="row">
+                <div class="col-md-6 form-group">
+                    <label for="age" data-i18n data-en="Your Age (Years)" data-te="మీ వయస్సు (సంవత్సరాలు)">Your Age (Years)</label>
+                    <input type="number" class="form-control" id="age" name="age"
+                           value="{{ patient['Age'] if patient else 35 }}" min="1" max="120" required>
+                </div>
+
+                <div class="col-md-6 form-group">
+                    <label data-i18n data-en="Gender" data-te="లింగం">Gender</label>
+                    <div class="icon-radio-grid" style="grid-template-columns: repeat(2, 1fr);">
+                        <div class="icon-radio-option">
+                            <input type="radio" id="gender-male" name="gender" value="Male"
+                                   {% if not patient or patient['Gender'] != 'Female' %}checked{% endif %}>
+                            <label class="icon-radio-label" for="gender-male">
+                                <i class="fas fa-mars" style="font-size:20px; color:#0f766e;"></i>
+                                <span data-i18n data-en="Male" data-te="పురుషుడు">Male</span>
+                            </label>
+                        </div>
+                        <div class="icon-radio-option">
+                            <input type="radio" id="gender-female" name="gender" value="Female"
+                                   {% if patient and patient['Gender'] == 'Female' %}checked{% endif %}>
+                            <label class="icon-radio-label" for="gender-female">
+                                <i class="fas fa-venus" style="font-size:20px; color:#0f766e;"></i>
+                                <span data-i18n data-en="Female" data-te="స్త్రీ">Female</span>
+                            </label>
+                        </div>
                     </div>
                 </div>
             </div>
-            <div class="lab-upload-actions">
-                <input type="file" id="predict-lab-file" accept=".png,.jpg,.jpeg,.webp,.pdf" style="display:none;">
-                <button type="button" class="btn btn-primary btn-sm" id="btn-predict-lab-upload">
-                    <i class="fas fa-cloud-upload-alt"></i> Choose Lab Report
+
+            <!-- Built-in Height (cm) & Weight (kg) Auto-BMI Calculator -->
+            <div class="row mt-2">
+                <div class="col-md-4 form-group">
+                    <label for="height-cm" data-i18n data-en="Height (cm)" data-te="ఎత్తు (సెం.మీ)">Height (cm)</label>
+                    <input type="number" class="form-control" id="height-cm" value="168" min="80" max="240">
+                    <small class="text-muted" data-i18n data-en="Example: 165 cm (about 5 ft 5 in)" data-te="ఉదాహరణ: 165 సెం.మీ (సుమారు 5 అడుగుల 5 అంగుళాలు)">
+                        Example: 165 cm (about 5 ft 5 in)
+                    </small>
+                </div>
+                <div class="col-md-4 form-group">
+                    <label for="weight-kg" data-i18n data-en="Weight (kg)" data-te="బరువు (కిలోలు)">Weight (kg)</label>
+                    <input type="number" step="0.5" class="form-control" id="weight-kg" value="68" min="20" max="250">
+                    <small class="text-muted" data-i18n data-en="Enter your current weight in kg" data-te="మీ ప్రస్తుత బరువు కిలోలలో ఇవ్వండి">
+                        Enter your current weight in kg
+                    </small>
+                </div>
+                <div class="col-md-4 form-group">
+                    <label for="bmi" data-i18n data-en="Auto-Calculated BMI" data-te="ఆటోమేటిక్ BMI">Auto-Calculated BMI</label>
+                    <input type="number" step="0.1" class="form-control" id="bmi" name="bmi" value="24.1" required>
+                    <small class="text-muted" id="bmi-category-hint">Normal weight: 18.5 – 24.9</small>
+                </div>
+            </div>
+
+            <div class="wizard-nav-row" style="justify-content:flex-end;">
+                <button type="button" class="btn btn-primary btn-lg" id="btn-to-step-2">
+                    <span data-i18n data-en="Next: Daily Habits" data-te="తర్వాత: రోజువారీ అలవాట్లు">Next: Daily Habits</span>
+                    <i class="fas fa-arrow-right"></i>
                 </button>
             </div>
         </div>
-        <div id="predict-lab-markers" style="display:none;"></div>
 
-        <form action="{{ url_for('predict_result') }}" method="POST" id="full-predict-form">
-            <h5 class="text-primary mb-3"><i class="fas fa-user-check mr-1"></i> 1. Demographics &amp; Vitals</h5>
+        <!-- ==================== STEP 2: DAILY HABITS ==================== -->
+        <div class="wizard-panel" id="wizard-step-2">
+            <h3 class="mb-3" style="color:#0f172a;" data-i18n
+                data-en="Step 2: Daily Habits &amp; Family History"
+                data-te="దశ 2: రోజువారీ అలవాట్లు &amp; కుటుంబ చరిత్ర">
+                Step 2: Daily Habits &amp; Family History
+            </h3>
+
+            <div class="form-group">
+                <label data-i18n data-en="Smoking Habit" data-te="ధూమపానం అలవాటు">Smoking Habit</label>
+                <div class="icon-radio-grid">
+                    <div class="icon-radio-option">
+                        <input type="radio" id="smoke-never" name="smoking" value="Never" checked>
+                        <label class="icon-radio-label" for="smoke-never">
+                            <i class="fas fa-ban text-success"></i>
+                            <span data-i18n data-en="Never" data-te="అసలు లేదు">Never</span>
+                        </label>
+                    </div>
+                    <div class="icon-radio-option">
+                        <input type="radio" id="smoke-former" name="smoking" value="Former">
+                        <label class="icon-radio-label" for="smoke-former">
+                            <i class="fas fa-history text-warning"></i>
+                            <span data-i18n data-en="Stopped Earlier" data-te="గతంలో మానేశాను">Stopped Earlier</span>
+                        </label>
+                    </div>
+                    <div class="icon-radio-option">
+                        <input type="radio" id="smoke-current" name="smoking" value="Current">
+                        <label class="icon-radio-label" for="smoke-current">
+                            <i class="fas fa-smoking text-danger"></i>
+                            <span data-i18n data-en="Currently Smoke" data-te="ప్రస్తుతం అలవాటు ఉంది">Currently Smoke</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label data-i18n data-en="Alcohol Intake" data-te="మద్యపానం అలవాటు">Alcohol Intake</label>
+                <div class="icon-radio-grid">
+                    <div class="icon-radio-option">
+                        <input type="radio" id="alc-none" name="alcohol" value="None" checked>
+                        <label class="icon-radio-label" for="alc-none">
+                            <i class="fas fa-glass-whiskey text-success"></i>
+                            <span data-i18n data-en="None" data-te="అసలు లేదు">None</span>
+                        </label>
+                    </div>
+                    <div class="icon-radio-option">
+                        <input type="radio" id="alc-mod" name="alcohol" value="Moderate">
+                        <label class="icon-radio-label" for="alc-mod">
+                            <i class="fas fa-wine-glass-alt text-warning"></i>
+                            <span data-i18n data-en="Occasional" data-te="అప్పుడప్పుడు">Occasional</span>
+                        </label>
+                    </div>
+                    <div class="icon-radio-option">
+                        <input type="radio" id="alc-high" name="alcohol" value="High">
+                        <label class="icon-radio-label" for="alc-high">
+                            <i class="fas fa-wine-bottle text-danger"></i>
+                            <span data-i18n data-en="Frequent" data-te="తరచుగా">Frequent</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label data-i18n data-en="Daily Physical Activity (Walking / Exercise)" data-te="రోజువారీ శారీరక శ్రమ (నడక / వ్యాయామం)">
+                    Daily Physical Activity (Walking / Exercise)
+                </label>
+                <div class="icon-radio-grid">
+                    <div class="icon-radio-option">
+                        <input type="radio" id="act-low" name="activity" value="Low">
+                        <label class="icon-radio-label" for="act-low">
+                            <i class="fas fa-couch text-warning"></i>
+                            <span data-i18n data-en="Low (Mostly Sitting)" data-te="తక్కువ">Low (Mostly Sitting)</span>
+                        </label>
+                    </div>
+                    <div class="icon-radio-option">
+                        <input type="radio" id="act-mod" name="activity" value="Moderate" checked>
+                        <label class="icon-radio-label" for="act-mod">
+                            <i class="fas fa-walking text-primary"></i>
+                            <span data-i18n data-en="Moderate (Daily Walk)" data-te="మధ్యస్థం (నడక)">Moderate (Daily Walk)</span>
+                        </label>
+                    </div>
+                    <div class="icon-radio-option">
+                        <input type="radio" id="act-high" name="activity" value="High">
+                        <label class="icon-radio-label" for="act-high">
+                            <i class="fas fa-running text-success"></i>
+                            <span data-i18n data-en="Active / Exercise" data-te="చురుకుగా / వ్యాయామం">Active / Exercise</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
             <div class="row">
                 <div class="col-md-4 form-group">
-                    <label for="age">Age (Years)</label>
-                    <input type="number" class="form-control" id="age" name="age" value="{{ patient['Age'] if patient else 32 }}" min="1" max="120" required>
+                    <label data-i18n data-en="Home Food / Diet Quality" data-te="ఆహార అలవాట్లు">Home Food / Diet Quality</label>
+                    <div class="icon-radio-grid" style="grid-template-columns: repeat(2, 1fr);">
+                        <div class="icon-radio-option">
+                            <input type="radio" id="diet-good" name="diet" value="Good" checked>
+                            <label class="icon-radio-label" for="diet-good">
+                                <i class="fas fa-apple-alt text-success"></i>
+                                <span data-i18n data-en="Balanced" data-te="మంచి ఆహారం">Balanced</span>
+                            </label>
+                        </div>
+                        <div class="icon-radio-option">
+                            <input type="radio" id="diet-poor" name="diet" value="Poor">
+                            <label class="icon-radio-label" for="diet-poor">
+                                <i class="fas fa-hamburger text-warning"></i>
+                                <span data-i18n data-en="Oily / Sugary" data-te="నూనె / చక్కెర ఎక్కువ">Oily / Sugary</span>
+                            </label>
+                        </div>
+                    </div>
                 </div>
+
                 <div class="col-md-4 form-group">
-                    <label for="gender">Gender</label>
-                    <select class="form-control" id="gender" name="gender" required>
-                        <option value="Male" {% if patient and patient['Gender']=='Male' %}selected{% endif %}>Male</option>
-                        <option value="Female" {% if patient and patient['Gender']=='Female' %}selected{% endif %}>Female</option>
-                    </select>
+                    <label for="sleep" data-i18n data-en="Average Sleep (Hours / Night)" data-te="రాత్రి నిద్ర (గంటలు)">
+                        Average Sleep (Hours / Night)
+                    </label>
+                    <input type="number" step="0.5" class="form-control" id="sleep" name="sleep" value="7.0" min="2" max="16" required>
+                    <small class="text-muted" data-i18n data-en="Healthy sleep: 7–8 hours" data-te="ఆరోగ్యకరమైన నిద్ర: 7–8 గంటలు">
+                        Healthy sleep: 7–8 hours
+                    </small>
                 </div>
+
                 <div class="col-md-4 form-group">
-                    <label for="bmi">BMI (Body Mass Index)</label>
-                    <input type="number" step="0.1" class="form-control" id="bmi" name="bmi" value="24.2" required>
-                    <small class="text-muted">Normal range: 18.5 – 24.9</small>
-                </div>
-            </div>
-
-            <div class="row">
-                <div class="col-md-6 form-group">
-                    <label for="bp_sys">Blood Pressure — Systolic (mmHg)</label>
-                    <input type="number" class="form-control" id="bp_sys" name="bp_sys" value="118" required>
-                    <small class="text-muted">Optimal &lt; 120 mmHg</small>
-                </div>
-                <div class="col-md-6 form-group">
-                    <label for="bp_dia">Blood Pressure — Diastolic (mmHg)</label>
-                    <input type="number" class="form-control" id="bp_dia" name="bp_dia" value="78" required>
-                    <small class="text-muted">Optimal &lt; 80 mmHg</small>
-                </div>
-            </div>
-
-            <h5 class="text-primary mb-3 mt-3"><i class="fas fa-vial mr-1"></i> 2. Lab Biomarkers</h5>
-            <div class="row">
-                <div class="col-md-6 form-group">
-                    <label for="glucose">Fasting Glucose (mg/dL)</label>
-                    <input type="number" class="form-control" id="glucose" name="glucose" value="95" required>
-                    <small class="text-muted">Normal &lt; 100 mg/dL</small>
-                </div>
-                <div class="col-md-6 form-group">
-                    <label for="chol">Total Cholesterol (mg/dL)</label>
-                    <input type="number" class="form-control" id="chol" name="chol" value="185" required>
-                    <small class="text-muted">Desirable &lt; 200 mg/dL</small>
-                </div>
-            </div>
-
-            <h5 class="text-primary mb-3 mt-3"><i class="fas fa-running mr-1"></i> 3. Lifestyle &amp; Medical History</h5>
-            <div class="row">
-                <div class="col-md-3 form-group">
-                    <label for="smoking">Smoking Status</label>
-                    <select class="form-control" id="smoking" name="smoking" required>
-                        <option value="Never">Never</option>
-                        <option value="Former">Former</option>
-                        <option value="Current">Current</option>
-                    </select>
-                </div>
-                <div class="col-md-3 form-group">
-                    <label for="alcohol">Alcohol Intake</label>
-                    <select class="form-control" id="alcohol" name="alcohol" required>
-                        <option value="None">None</option>
-                        <option value="Moderate">Moderate</option>
-                        <option value="High">High</option>
-                    </select>
-                </div>
-                <div class="col-md-3 form-group">
-                    <label for="activity">Physical Activity</label>
-                    <select class="form-control" id="activity" name="activity" required>
-                        <option value="Moderate">Moderate</option>
-                        <option value="Low">Low</option>
-                        <option value="High">High</option>
-                    </select>
-                </div>
-                <div class="col-md-3 form-group">
-                    <label for="diet">Diet Quality</label>
-                    <select class="form-control" id="diet" name="diet" required>
-                        <option value="Good">Good</option>
-                        <option value="Poor">Poor</option>
-                    </select>
-                </div>
-            </div>
-
-            <div class="row">
-                <div class="col-md-6 form-group">
-                    <label for="sleep">Sleep Hours (Avg / Night)</label>
-                    <input type="number" step="0.5" class="form-control" id="sleep" name="sleep" value="7.5" required>
-                </div>
-                <div class="col-md-6 form-group">
-                    <label for="family_history">Family Medical History</label>
+                    <label for="family_history" data-i18n data-en="Any Condition in Family?" data-te="కుటుంబంలో ఎవరికైనా ఈ సమస్యలు ఉన్నాయా?">
+                        Any Condition in Family?
+                    </label>
                     <select class="form-control" id="family_history" name="family_history" required>
-                        <option value="None">None</option>
-                        <option value="Diabetes">Diabetes</option>
-                        <option value="Hypertension">Hypertension</option>
-                        <option value="HeartDisease">Heart Disease</option>
-                        <option value="Stroke">Stroke</option>
-                        <option value="KidneyDisease">Kidney Disease</option>
-                        <option value="LiverDisease">Liver Disease</option>
-                        <option value="Asthma">Asthma</option>
-                        <option value="Multiple">Multiple Conditions</option>
+                        <option value="None">None (ఏమీ లేదు)</option>
+                        <option value="Diabetes">Diabetes / Sugar (షుగర్)</option>
+                        <option value="Hypertension">High BP (అధిక బీపీ)</option>
+                        <option value="HeartDisease">Heart Disease (గుండె సమస్య)</option>
+                        <option value="Stroke">Stroke (పక్షవాతం)</option>
+                        <option value="KidneyDisease">Kidney Disease (కిడ్నీ సమస్య)</option>
+                        <option value="LiverDisease">Liver Disease (లివర్ సమస్య)</option>
+                        <option value="Asthma">Asthma / Breathing (ఆస్తమా)</option>
+                        <option value="Multiple">Multiple Conditions (ఒకటి కంటే ఎక్కువ)</option>
                     </select>
                 </div>
             </div>
 
-            <div class="text-center mt-4">
-                <button type="submit" class="btn btn-primary btn-lg px-5">
-                    <i class="fas fa-brain"></i> Analyze Health Risk
+            <div class="wizard-nav-row">
+                <button type="button" class="btn btn-outline-secondary btn-lg" id="btn-back-to-1">
+                    <i class="fas fa-arrow-left"></i>
+                    <span data-i18n data-en="Back" data-te="వెనక్కి">Back</span>
+                </button>
+                <button type="button" class="btn btn-primary btn-lg" id="btn-to-step-3">
+                    <span data-i18n data-en="Next: Lab &amp; BP Values" data-te="తర్వాత: బీపీ &amp; ల్యాబ్ విలువలు">Next: Lab &amp; BP Values</span>
+                    <i class="fas fa-arrow-right"></i>
                 </button>
             </div>
-        </form>
-    </div>
+        </div>
+
+        <!-- ==================== STEP 3: LAB & BP VALUES + UPLOAD ==================== -->
+        <div class="wizard-panel" id="wizard-step-3">
+            <h3 class="mb-3" style="color:#0f172a;" data-i18n
+                data-en="Step 3: Blood Pressure &amp; Lab Values"
+                data-te="దశ 3: బీపీ మరియు ల్యాబ్ పరీక్ష విలువలు">
+                Step 3: Blood Pressure &amp; Lab Values
+            </h3>
+
+            <!-- Prominent Lab Report Upload Box -->
+            <div class="lab-upload-zone" id="predict-lab-dropzone">
+                <div class="lab-upload-info">
+                    <div class="lab-upload-icon"><i class="fas fa-file-medical"></i></div>
+                    <div>
+                        <div style="font-weight:800; color:#0f172a;" data-i18n
+                             data-en="Upload Lab Report Photo / PDF to Auto-Fill"
+                             data-te="విలువలు ఆటోమేటిక్‌గా నింపడానికి ల్యాబ్ రిపోర్ట్ ఫోటో / PDF అప్‌లోడ్ చేయండి">
+                            Upload Lab Report Photo / PDF to Auto-Fill
+                        </div>
+                        <div style="font-size:14px; color:#475569;" id="predict-lab-status" data-i18n
+                             data-en="Don't want to type numbers? Upload your blood test report (max 5 MB)."
+                             data-te="సంఖ్యలు టైప్ చేయడం కష్టమైతే మీ రిపోర్ట్ అప్‌లోడ్ చేయండి (గరిష్టంగా 5 MB).">
+                            Don't want to type numbers? Upload your blood test report (max 5 MB).
+                        </div>
+                    </div>
+                </div>
+                <div>
+                    <input type="file" id="predict-lab-file" accept=".png,.jpg,.jpeg,.webp,.pdf" style="display:none;">
+                    <button type="button" class="btn btn-primary" id="btn-predict-lab-upload">
+                        <i class="fas fa-cloud-upload-alt"></i>
+                        <span data-i18n data-en="Upload Report" data-te="రిపోర్ట్ అప్‌లోడ్">Upload Report</span>
+                    </button>
+                </div>
+            </div>
+            <div id="predict-lab-markers" style="display:none;"></div>
+
+            <div class="row">
+                <div class="col-md-6 form-group">
+                    <label for="bp_sys" data-i18n data-en="Upper Blood Pressure (Systolic)" data-te="పై బీపీ (Systolic mmHg)">
+                        Upper Blood Pressure (Systolic)
+                    </label>
+                    <input type="number" class="form-control" id="bp_sys" name="bp_sys" value="120" required>
+                    <small class="text-muted" data-i18n
+                           data-en="Normal upper BP is around 110–120 mmHg"
+                           data-te="సాధారణ పై బీపీ: 110–120 mmHg">
+                        Normal upper BP is around 110–120 mmHg
+                    </small>
+                </div>
+                <div class="col-md-6 form-group">
+                    <label for="bp_dia" data-i18n data-en="Lower Blood Pressure (Diastolic)" data-te="కింది బీపీ (Diastolic mmHg)">
+                        Lower Blood Pressure (Diastolic)
+                    </label>
+                    <input type="number" class="form-control" id="bp_dia" name="bp_dia" value="80" required>
+                    <small class="text-muted" data-i18n
+                           data-en="Normal lower BP is around 70–80 mmHg"
+                           data-te="సాధారణ కింది బీపీ: 70–80 mmHg">
+                        Normal lower BP is around 70–80 mmHg
+                    </small>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-md-6 form-group">
+                    <label for="glucose" data-i18n data-en="Fasting Blood Sugar / Glucose (mg/dL)" data-te="ఖాళీ కడుపు షుగర్ / గ్లూకోజ్ (mg/dL)">
+                        Fasting Blood Sugar / Glucose (mg/dL)
+                    </label>
+                    <input type="number" class="form-control" id="glucose" name="glucose" value="95" required>
+                    <small class="text-muted" data-i18n
+                           data-en="Normal fasting sugar: 70–100 mg/dL"
+                           data-te="సాధారణ ఖాళీ కడుపు షుగర్: 70–100 mg/dL">
+                        Normal fasting sugar: 70–100 mg/dL
+                    </small>
+                </div>
+                <div class="col-md-6 form-group">
+                    <label for="chol" data-i18n data-en="Total Cholesterol (mg/dL)" data-te="మొత్తం కొలెస్ట్రాల్ (mg/dL)">
+                        Total Cholesterol (mg/dL)
+                    </label>
+                    <input type="number" class="form-control" id="chol" name="chol" value="185" required>
+                    <small class="text-muted" data-i18n
+                           data-en="Desirable cholesterol: below 200 mg/dL"
+                           data-te="ఆరోగ్యకరమైన కొలెస్ట్రాల్: 200 mg/dL లోపు">
+                        Desirable cholesterol: below 200 mg/dL
+                    </small>
+                </div>
+            </div>
+
+            <div class="wizard-nav-row">
+                <button type="button" class="btn btn-outline-secondary btn-lg" id="btn-back-to-2">
+                    <i class="fas fa-arrow-left"></i>
+                    <span data-i18n data-en="Back" data-te="వెనక్కి">Back</span>
+                </button>
+                <button type="submit" class="btn btn-primary btn-lg px-5">
+                    <i class="fas fa-check-circle"></i>
+                    <span data-i18n data-en="See My Health Result" data-te="నా ఆరోగ్య ఫలితం చూడండి">See My Health Result</span>
+                </button>
+            </div>
+        </div>
+    </form>
 </div>
 {% endblock %}
 
 {% block scripts %}
 <script>
 (function () {
-    const presets = {
-        healthy: { age: 29, gender: 'Female', bmi: 22.4, bp_sys: 116, bp_dia: 76, glucose: 92, chol: 175, smoking: 'Never', alcohol: 'None', activity: 'High', diet: 'Good', sleep: 7.5, family_history: 'None' },
-        diabetes: { age: 56, gender: 'Male', bmi: 31.2, bp_sys: 146, bp_dia: 92, glucose: 196, chol: 245, smoking: 'Former', alcohol: 'Moderate', activity: 'Low', diet: 'Poor', sleep: 5.5, family_history: 'Diabetes' },
-        hypertension: { age: 61, gender: 'Male', bmi: 28.9, bp_sys: 164, bp_dia: 102, glucose: 118, chol: 258, smoking: 'Current', alcohol: 'High', activity: 'Low', diet: 'Poor', sleep: 5.5, family_history: 'Hypertension' }
-    };
+    const panels = [
+        document.getElementById('wizard-step-1'),
+        document.getElementById('wizard-step-2'),
+        document.getElementById('wizard-step-3')
+    ];
+    const pills = [
+        document.getElementById('pill-step-1'),
+        document.getElementById('pill-step-2'),
+        document.getElementById('pill-step-3')
+    ];
 
-    document.querySelectorAll('.preset-btn').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            const p = presets[btn.getAttribute('data-preset')];
-            if (!p) return;
-            Object.keys(p).forEach(function (k) {
-                const el = document.getElementById(k);
-                if (el) el.value = p[k];
-            });
+    function goToStep(stepNum) {
+        panels.forEach((p, idx) => p && p.classList.toggle('active', idx + 1 === stepNum));
+        pills.forEach((pill, idx) => {
+            if (!pill) return;
+            pill.classList.toggle('active', idx + 1 === stepNum);
+            pill.classList.toggle('done', idx + 1 < stepNum);
         });
-    });
-
-    const bmiBtn = document.getElementById('btn-calc-bmi');
-    if (bmiBtn) {
-        bmiBtn.addEventListener('click', function () {
-            const h = parseFloat(document.getElementById('calc-height')?.value);
-            const w = parseFloat(document.getElementById('calc-weight')?.value);
-            if (h > 50 && w > 10) {
-                const hm = h / 100.0;
-                document.getElementById('bmi').value = (w / (hm * hm)).toFixed(1);
-            }
-        });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
-    // Lab Report Vision Analyzer (Multimodal OCR & Auto-Fill)
+    pills.forEach((pill, idx) => {
+        if (pill) pill.addEventListener('click', () => goToStep(idx + 1));
+    });
+    document.getElementById('btn-to-step-2')?.addEventListener('click', () => goToStep(2));
+    document.getElementById('btn-back-to-1')?.addEventListener('click', () => goToStep(1));
+    document.getElementById('btn-to-step-3')?.addEventListener('click', () => goToStep(3));
+    document.getElementById('btn-back-to-2')?.addEventListener('click', () => goToStep(2));
+
+    // Built-in Height (cm) & Weight (kg) Auto-BMI Calculator
+    const heightInput = document.getElementById('height-cm');
+    const weightInput = document.getElementById('weight-kg');
+    const bmiInput = document.getElementById('bmi');
+    const bmiHint = document.getElementById('bmi-category-hint');
+
+    function updateBmiLabel(bmiVal) {
+        if (!bmiHint || isNaN(bmiVal)) return;
+        const lang = window.MediAI_Lang ? window.MediAI_Lang.get() : 'en';
+        let cat = '';
+        if (bmiVal < 18.5) cat = lang === 'te' ? 'తక్కువ బరువు (Underweight)' : 'Underweight (< 18.5)';
+        else if (bmiVal < 25) cat = lang === 'te' ? 'సాధారణ బరువు (Normal: 18.5–24.9)' : 'Healthy Weight (18.5–24.9)';
+        else if (bmiVal < 30) cat = lang === 'te' ? 'కొద్దిగా ఎక్కువ బరువు (Overweight)' : 'Overweight (25.0–29.9)';
+        else cat = lang === 'te' ? 'అధిక బరువు (Obese ≥ 30)' : 'Obese (≥ 30.0)';
+        bmiHint.textContent = cat;
+    }
+
+    function recalcBmi() {
+        const h = parseFloat(heightInput?.value);
+        const w = parseFloat(weightInput?.value);
+        if (h > 50 && w > 10 && bmiInput) {
+            const hm = h / 100.0;
+            const val = (w / (hm * hm)).toFixed(1);
+            bmiInput.value = val;
+            updateBmiLabel(parseFloat(val));
+        }
+    }
+
+    heightInput?.addEventListener('input', recalcBmi);
+    weightInput?.addEventListener('input', recalcBmi);
+    bmiInput?.addEventListener('input', () => updateBmiLabel(parseFloat(bmiInput.value)));
+    window.addEventListener('mediai:langchange', () => updateBmiLabel(parseFloat(bmiInput?.value)));
+    recalcBmi();
+
+    // Auto-fill helper for both /predict upload and sessionStorage prefill from Home
+    function applyExtractedVitals(vitals) {
+        if (!vitals) return 0;
+        let filled = 0;
+
+        const radioMap = {
+            gender: { Male: 'gender-male', Female: 'gender-female' },
+            smoking: { Never: 'smoke-never', Former: 'smoke-former', Current: 'smoke-current' },
+            alcohol: { None: 'alc-none', Moderate: 'alc-mod', High: 'alc-high' },
+            activity: { Low: 'act-low', Moderate: 'act-mod', High: 'act-high' },
+            diet: { Good: 'diet-good', Poor: 'diet-poor' }
+        };
+
+        Object.keys(vitals).forEach(function (k) {
+            const val = vitals[k];
+            if (val === null || val === undefined || val === '') return;
+            if (radioMap[k] && radioMap[k][val]) {
+                const rad = document.getElementById(radioMap[k][val]);
+                if (rad) { rad.checked = true; filled++; }
+            } else {
+                const el = document.getElementById(k);
+                if (el) {
+                    el.value = val;
+                    el.classList.remove('autofilled-flash');
+                    void el.offsetWidth;
+                    el.classList.add('autofilled-flash');
+                    filled++;
+                }
+            }
+        });
+        updateBmiLabel(parseFloat(bmiInput?.value));
+        return filled;
+    }
+
+    function renderAbnormalMarkers(markers, box) {
+        if (!box) return;
+        const lang = window.MediAI_Lang ? window.MediAI_Lang.get() : 'en';
+        box.style.display = 'block';
+        if (markers && markers.length > 0) {
+            box.className = 'abnormal-markers-card';
+            box.innerHTML = `
+                <div style="font-weight:800; color:#9a3412;">
+                    <i class="fas fa-exclamation-triangle mr-1"></i>
+                    ${lang === 'te' ? 'గమనించాల్సిన ల్యాబ్ విలువలు' : 'Abnormal Lab Values Found'} (${markers.length})
+                </div>
+                ${markers.map(m => `
+                    <div class="abnormal-marker-row">
+                        <strong>${m.marker}:</strong> ${m.value}
+                        <span class="text-muted">(${m.reference_range})</span> &mdash; ${m.summary}
+                    </div>
+                `).join('')}
+            `;
+        } else {
+            box.className = 'mediai-alert alert-success mb-3';
+            box.innerHTML = lang === 'te'
+                ? '<span>అసాధారణ ల్యాబ్ విలువలు ఏవీ కనిపించలేదు.</span>'
+                : '<span>No abnormal out-of-range markers flagged in this report.</span>';
+        }
+    }
+
+    // Consume pre-filled report values if user uploaded on Home page
+    try {
+        const prefillRaw = sessionStorage.getItem('mediai_prefill_vitals');
+        if (prefillRaw) {
+            const parsed = JSON.parse(prefillRaw);
+            const count = applyExtractedVitals(parsed.extracted_vitals);
+            renderAbnormalMarkers(parsed.abnormal_markers || [], document.getElementById('predict-lab-markers'));
+            if (count > 0) {
+                goToStep(3);
+            }
+            sessionStorage.removeItem('mediai_prefill_vitals');
+        }
+    } catch (e) {}
+
+    // Lab Report Vision Upload in Step 3
     const dropzone = document.getElementById('predict-lab-dropzone');
     const fileInput = document.getElementById('predict-lab-file');
     const uploadBtn = document.getElementById('btn-predict-lab-upload');
     const statusEl = document.getElementById('predict-lab-status');
     const markersBox = document.getElementById('predict-lab-markers');
 
-    function esc(t) {
-        const d = document.createElement('div');
-        d.textContent = t == null ? '' : String(t);
-        return d.innerHTML;
-    }
-
     async function handleLabUpload(file) {
         if (!file) return;
-        statusEl.innerHTML = '<i class="fas fa-spinner fa-spin text-primary mr-1"></i> Extracting vitals &amp; lab markers with Gemini Vision...';
+        const lang = window.MediAI_Lang ? window.MediAI_Lang.get() : 'en';
+        statusEl.innerHTML = '<i class="fas fa-spinner fa-spin text-primary mr-1"></i> ' +
+            (lang === 'te' ? 'ల్యాబ్ రిపోర్ట్ చదువుతున్నాము...' : 'Reading lab report with Gemini Vision...');
         uploadBtn.disabled = true;
 
         const formData = new FormData();
@@ -233,50 +522,19 @@
 
         try {
             const res = await fetch('/api/analyze_report', { method: 'POST', body: formData });
-            const data = await res.json();
+            const rawTxt = await res.text();
+            let data = {};
+            try { data = rawTxt ? JSON.parse(rawTxt) : {}; } catch (e) { data = { error: `HTTP ${res.status}` }; }
 
             if (!res.ok) {
-                statusEl.innerHTML = `<span class="text-danger font-weight-bold">${esc(data.error || 'Could not analyze report.')}</span>`;
+                statusEl.innerHTML = `<span class="text-danger font-weight-bold">${data.error || data.message || 'Could not analyze report.'}</span>`;
                 markersBox.style.display = 'none';
                 return;
             }
 
-            const vitals = data.extracted_vitals || {};
-            let filledCount = 0;
-            Object.keys(vitals).forEach(function (key) {
-                if (vitals[key] !== null && vitals[key] !== undefined && vitals[key] !== '') {
-                    const el = document.getElementById(key);
-                    if (el) {
-                        el.value = vitals[key];
-                        el.classList.remove('autofilled-flash');
-                        void el.offsetWidth;
-                        el.classList.add('autofilled-flash');
-                        filledCount++;
-                    }
-                }
-            });
-
-            statusEl.innerHTML = `<span class="text-success font-weight-bold"><i class="fas fa-check-circle mr-1"></i>Extracted ${filledCount} clinical field(s) from ${esc(file.name)}.</span>`;
-
-            const markers = data.abnormal_markers || [];
-            markersBox.style.display = 'block';
-            if (markers.length > 0) {
-                markersBox.className = 'abnormal-markers-card';
-                markersBox.innerHTML = `
-                    <div style="font-weight:700; color:#9a3412; font-size:13px;">
-                        <i class="fas fa-exclamation-triangle mr-1"></i> Abnormal Lab Markers Detected (${markers.length})
-                    </div>
-                    ${markers.map(m => `
-                        <div class="abnormal-marker-row">
-                            <strong>${esc(m.marker)}:</strong> ${esc(m.value)}
-                            <span class="text-muted">(Ref: ${esc(m.reference_range)})</span> &mdash; ${esc(m.summary)}
-                        </div>
-                    `).join('')}
-                `;
-            } else {
-                markersBox.className = 'mediai-alert alert-success mb-3';
-                markersBox.innerHTML = '<span><i class="fas fa-check-circle mr-1"></i> No abnormal out-of-range lab markers flagged in the uploaded report.</span>';
-            }
+            const filledCount = applyExtractedVitals(data.extracted_vitals || {});
+            statusEl.innerHTML = `<span class="text-success font-weight-bold"><i class="fas fa-check-circle mr-1"></i>Filled ${filledCount} value(s) from ${file.name}.</span>`;
+            renderAbnormalMarkers(data.abnormal_markers || [], markersBox);
         } catch (err) {
             statusEl.innerHTML = '<span class="text-danger">Network error while analyzing lab report.</span>';
         } finally {
@@ -285,15 +543,15 @@
     }
 
     if (uploadBtn && fileInput) {
-        uploadBtn.addEventListener('click', function () { fileInput.click(); });
-        fileInput.addEventListener('change', function () {
-            if (fileInput.files && fileInput.files[0]) handleLabUpload(fileInput.files[0]);
+        uploadBtn.addEventListener('click', () => fileInput.click());
+        fileInput.addEventListener('change', () => {
+            if (fileInput.files?.[0]) handleLabUpload(fileInput.files[0]);
         });
     }
     if (dropzone) {
-        dropzone.addEventListener('dragover', function (e) { e.preventDefault(); dropzone.classList.add('dragover'); });
-        dropzone.addEventListener('dragleave', function () { dropzone.classList.remove('dragover'); });
-        dropzone.addEventListener('drop', function (e) {
+        dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('dragover'); });
+        dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+        dropzone.addEventListener('drop', (e) => {
             e.preventDefault();
             dropzone.classList.remove('dragover');
             if (e.dataTransfer?.files?.[0]) handleLabUpload(e.dataTransfer.files[0]);

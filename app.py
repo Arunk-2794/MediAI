@@ -1,8 +1,9 @@
 from datetime import datetime
+import json
 import os
 import re
 
-from flask import Flask, flash, jsonify, redirect, render_template, request, session, url_for
+from flask import Flask, Response, flash, jsonify, redirect, render_template, request, session, url_for
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 import joblib
@@ -17,22 +18,36 @@ except ImportError:
 
 from database.db import init_db, log_audit_event
 from llm_assistant import (
+    analyze_prescription_or_medicine,
     analyze_symptoms,
+    build_sbar_doctor_brief,
+    detect_emergency_red_flags,
     extract_vitals_from_report,
+    generate_seven_day_care_plan,
     get_specialist_for_disease,
     load_guidelines,
+    process_ambient_voice_consult,
 )
+from ml.clinical_agent import ClinicalOrchestrator, evaluate_clinical_confidence
 from ml.explainer import explain_prediction, init_explainer
+from ml.fhir_exporter import build_fhir_r4_bundle
 from utils import (
     add_patient as add_patient_data,
+    analyze_patient_trends,
+    fetch_clinical_reviews,
     get_doctor_search_options,
+    get_latest_care_plan,
     get_patient_by_id,
     get_patient_history,
     get_patients,
+    insert_clinical_review,
     login_patient,
     login_user,
+    resolve_clinical_review,
+    save_care_plan,
     save_prediction,
     search_doctors,
+    toggle_care_plan_day,
 )
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -64,6 +79,7 @@ def handle_rate_limit_exceeded(e):
     if request.path.startswith("/api/"):
         return jsonify({
             "status": "error",
+            "error": "Rate limit exceeded. Please wait and try again.",
             "message": "Rate limit exceeded. Please wait and try again.",
         }), 429
     flash("Too many requests. Please wait a moment and try again.", "danger")
@@ -238,6 +254,10 @@ def _get_workspace_context():
         "latest_urgency": latest_urgency,
         "diagnostic_insights": diagnostic_insights,
         "key_risk_drivers": session.get("key_risk_drivers", []),
+        "triage_context": session.get("triage_context", {}),
+        "scanned_medicines": session.get("scanned_medicines", []),
+        "medicine_warnings": session.get("medicine_warnings", []),
+        "abnormal_markers": session.get("abnormal_markers", []),
         "appointments": session.get("appointments", []),
     }
 
@@ -269,7 +289,7 @@ def _resolve_family_history(family_history, glucose, bp_sys, chol):
     return "Hypertension"
 
 
-def _run_unified_prediction(data):
+def _run_unified_prediction(data, auto_queue_review=True):
     """Execute the 13-feature unified Random Forest model on a dict/ImmutableMultiDict."""
     if unified_model is None or unified_scaler is None:
         raise RuntimeError("Unified Model not loaded.")
@@ -393,6 +413,57 @@ def _run_unified_prediction(data):
     session["diagnostic_insights"] = diagnostic_insights
     session["key_risk_drivers"] = key_risk_drivers
 
+    lang = "te" if str(data.get("language", "en")).lower().startswith("te") else "en"
+    if prediction == "Healthy":
+        traffic_light = "green"
+        summary_text = (
+            "మీ ఆరోగ్య సూచికలు సాధారణ స్థాయిలో ఉన్నాయి. మంచి ఆహారం, వ్యాయామం కొనసాగించండి."
+            if lang == "te"
+            else "Your health markers look healthy and balanced. Keep up your daily habits and regular checkups."
+        )
+    elif prediction in {"HeartDisease", "StrokeRisk", "KidneyDisease", "LiverDisease"} or risk_score >= 65:
+        traffic_light = "red"
+        summary_text = (
+            f"మీ పరీక్షా విలువల ఆధారంగా {prediction} ప్రమాద సూచనలు కనిపిస్తున్నాయి. త్వరగా వైద్య నిపుణులను సంప్రదించండి."
+            if lang == "te"
+            else f"Your measurements show strong patterns linked to {prediction}. Please consult a specialist soon for a complete checkup."
+        )
+    else:
+        traffic_light = "yellow"
+        summary_text = (
+            f"మీ పరీక్షా విలువల్లో {prediction} సంబంధిత మధ్యస్థ మార్పులు కనిపిస్తున్నాయి. వైద్య సలహా తీసుకోవడం మంచిది."
+            if lang == "te"
+            else f"Your values show moderate signs linked to {prediction}. A routine consultation with a doctor is recommended."
+        )
+
+    needs_physician_review, flag_reason = evaluate_clinical_confidence(
+        {"prediction": prediction, "probability": max_prob, "risk_score": risk_score},
+        vitals=raw_values,
+        extracted_symptoms=session.get("extracted_symptoms"),
+    )
+    session["needs_physician_review"] = needs_physician_review
+    session["flag_reason"] = flag_reason
+
+    review_id = None
+    if auto_queue_review and needs_physician_review:
+        patient_id = session.get("patient_id") if session.get("usertype") == "patient" else None
+        session_ref = f"PRED-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+        ctx_snapshot = _get_workspace_context()
+        sbar_snapshot = build_sbar_doctor_brief(
+            ctx_snapshot,
+            patient_profile=ctx_snapshot.get("patient"),
+            language=lang,
+        )
+        review_id = insert_clinical_review(
+            patient_id=patient_id,
+            session_ref=session_ref,
+            predicted_disease=prediction,
+            confidence_score=max_prob,
+            flag_reason=flag_reason or "Confidence threshold review",
+            sbar_dict=sbar_snapshot,
+        )
+        session["latest_review_id"] = review_id
+
     return {
         "prediction": prediction,
         "probability": max_prob,
@@ -401,7 +472,18 @@ def _run_unified_prediction(data):
         "recommended_specialist": recommended_specialist,
         "diagnostic_insights": diagnostic_insights,
         "key_risk_drivers": key_risk_drivers,
+        "traffic_light": traffic_light,
+        "summary_text": summary_text,
+        "language": lang,
+        "needs_physician_review": needs_physician_review,
+        "flag_reason": flag_reason,
+        "review_id": review_id,
     }
+
+
+clinical_orchestrator = ClinicalOrchestrator(
+    lambda v: _run_unified_prediction(v, auto_queue_review=False)
+)
 
 
 def _compact_history_for_session(history_list):
@@ -434,8 +516,17 @@ def home():
 def api_chat():
     payload = request.get_json(silent=True) or {}
     message = str(payload.get("message", "")).strip()
+    language = str(payload.get("language", "en")).strip().lower()
+    reset_triage = bool(payload.get("reset_triage", False))
     if not message:
         return jsonify({"error": "Please enter a symptom description or question."}), 400
+
+    if reset_triage:
+        session.pop("triage_stage", None)
+        session.pop("triage_context", None)
+
+    current_stage = int(session.get("triage_stage", 1))
+    current_triage_ctx = dict(session.get("triage_context") or {})
 
     ctx = _get_workspace_context()
     patient_context = {
@@ -444,9 +535,27 @@ def api_chat():
         "risk_score": ctx["latest_ml"].get("score"),
     }
 
-    result = analyze_symptoms(message, patient_context=patient_context)
+    result = analyze_symptoms(
+        message,
+        patient_context=patient_context,
+        language=language,
+        triage_stage=current_stage,
+        triage_context=current_triage_ctx,
+    )
     now_str = datetime.now().strftime("%I:%M %p")
     result["timestamp"] = now_str
+
+    # Advance triage stage in session (1 -> 2 -> 3)
+    effective_stage = int(result.get("triage_stage", current_stage))
+    if result.get("emergency") or effective_stage >= 3:
+        session["triage_stage"] = 3
+    else:
+        session["triage_stage"] = effective_stage + 1
+
+    triage_ctx_out = dict(result.get("triage_context") or {})
+    if len(str(triage_ctx_out.get("initial_complaint", ""))) > 140:
+        triage_ctx_out["initial_complaint"] = triage_ctx_out["initial_complaint"][:140]
+    session["triage_context"] = triage_ctx_out
 
     chat_history = list(ctx["chat_history"])
     chat_history.append({"role": "user", "content": message, "timestamp": now_str})
@@ -483,6 +592,8 @@ def api_chat_reset():
         "recommended_specialist",
         "latest_urgency",
         "diagnostic_insights",
+        "triage_stage",
+        "triage_context",
     ):
         session.pop(key, None)
     return jsonify({"status": "reset"})
@@ -534,27 +645,48 @@ ALLOWED_REPORT_MIMES = {
 }
 
 
+ALLOWED_REPORT_MIME_SET = {"image/png", "image/jpeg", "image/webp", "application/pdf"}
+REPORT_MIME_NORM = {"image/jpg": "image/jpeg"}
+
+
+def _read_validated_upload(field_names):
+    """Validate and read an uploaded image/PDF strictly in memory (<= 5 MB)."""
+    uploaded = None
+    for fname_key in field_names:
+        if fname_key in request.files:
+            uploaded = request.files[fname_key]
+            break
+
+    if uploaded is None:
+        return None, None, None, (jsonify({"error": "No file found in upload."}), 400)
+
+    filename = (uploaded.filename or "").strip() or "upload"
+    raw_mime = (uploaded.mimetype or "").split(";")[0].strip().lower()
+    raw_mime = REPORT_MIME_NORM.get(raw_mime, raw_mime)
+
+    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    if raw_mime in ALLOWED_REPORT_MIME_SET and (not ext or ext in ALLOWED_REPORT_MIMES):
+        mime_type = raw_mime
+    elif ext in ALLOWED_REPORT_MIMES:
+        mime_type = ALLOWED_REPORT_MIMES[ext]
+    else:
+        return None, None, None, (jsonify({"error": "Unsupported file type. Allowed: PNG, JPG, JPEG, WEBP, PDF."}), 400)
+
+    file_bytes = uploaded.read(MAX_REPORT_BYTES + 1)
+    if not file_bytes:
+        return None, None, None, (jsonify({"error": "Uploaded file is empty."}), 400)
+    if len(file_bytes) > MAX_REPORT_BYTES:
+        return None, None, None, (jsonify({"error": "File exceeds the 5 MB size limit."}), 413)
+
+    return filename, mime_type, file_bytes, None
+
+
 @app.route("/api/analyze_report", methods=["POST"])
 @limiter.limit("10 per minute")
 def api_analyze_report():
-    if "report_file" not in request.files:
-        return jsonify({"error": "No report_file field found in upload."}), 400
-
-    report_file = request.files["report_file"]
-    filename = (report_file.filename or "").strip()
-    if not filename or "." not in filename:
-        return jsonify({"error": "Please select a valid PNG, JPG, WEBP, or PDF lab report."}), 400
-
-    ext = filename.rsplit(".", 1)[-1].lower()
-    if ext not in ALLOWED_REPORT_MIMES:
-        return jsonify({"error": f"Unsupported file type '.{ext}'. Allowed: PNG, JPG, JPEG, WEBP, PDF."}), 400
-
-    # Read strictly in memory (up to 5 MB + 1 byte) without writing sensitive files to disk
-    file_bytes = report_file.read(MAX_REPORT_BYTES + 1)
-    if not file_bytes:
-        return jsonify({"error": "Uploaded file is empty."}), 400
-    if len(file_bytes) > MAX_REPORT_BYTES:
-        return jsonify({"error": "File exceeds the 5 MB size limit."}), 413
+    filename, mime_type, file_bytes, err_resp = _read_validated_upload(("report_file",))
+    if err_resp is not None:
+        return err_resp
 
     actor_type = session.get("usertype", "guest")
     actor_id = session.get("patient_id") or session.get("username") or "guest"
@@ -566,27 +698,516 @@ def api_analyze_report():
         ip_address=request.remote_addr,
     )
 
-    mime_type = ALLOWED_REPORT_MIMES[ext]
     result = extract_vitals_from_report(file_bytes, mime_type)
 
     if "error" in result:
         status_code = int(result.pop("status_code", 422))
         return jsonify(result), status_code
 
+    session["abnormal_markers"] = list(result.get("abnormal_markers", []))[:4]
     return jsonify(result), 200
+
+
+@app.route("/api/scan_medicine", methods=["POST"])
+@limiter.limit("10 per minute")
+def api_scan_medicine():
+    filename, mime_type, file_bytes, err_resp = _read_validated_upload(("medicine_file", "report_file"))
+    if err_resp is not None:
+        return err_resp
+
+    language = str(request.form.get("language", "en")).strip().lower()
+    ctx = _get_workspace_context()
+    patient_obj = ctx.get("patient") or {}
+
+    patient_context = {
+        "latest_prediction": ctx["latest_ml"].get("label"),
+        "latest_risk_score": ctx["latest_ml"].get("score"),
+        "vitals": ctx["vitals"],
+        "medical_history": patient_obj.get("Medical History", ""),
+        "age": patient_obj.get("Age", ""),
+        "gender": patient_obj.get("Gender", ""),
+    }
+
+    actor_type = session.get("usertype", "guest")
+    actor_id = session.get("patient_id") or session.get("username") or "guest"
+    log_audit_event(
+        actor_type,
+        str(actor_id),
+        "SCAN_MEDICINE",
+        target_id=filename,
+        ip_address=request.remote_addr,
+    )
+
+    result = analyze_prescription_or_medicine(
+        file_bytes,
+        mime_type,
+        patient_context=patient_context,
+        language=language,
+    )
+
+    if "error" in result:
+        status_code = int(result.pop("status_code", 422))
+        return jsonify(result), status_code
+
+    compact_meds = [
+        {
+            "name": m.get("name", ""),
+            "generic_salt": m.get("generic_salt", ""),
+            "dosage_schedule": m.get("dosage_schedule", ""),
+            "food_instruction": m.get("food_instruction", ""),
+        }
+        for m in result.get("medicines", [])[:5]
+    ]
+    session["scanned_medicines"] = compact_meds
+    session["medicine_warnings"] = list(result.get("interaction_warnings", []))[:4]
+    return jsonify(result), 200
+
+
+MAX_AUDIO_BYTES = 10 * 1024 * 1024  # 10 MB audio upload limit
+ALLOWED_AUDIO_EXT_MIMES = {
+    "webm": "audio/webm",
+    "mp4": "audio/mp4",
+    "m4a": "audio/mp4",
+    "mp3": "audio/mpeg",
+    "mpeg": "audio/mpeg",
+    "wav": "audio/wav",
+    "ogg": "audio/ogg",
+}
+ALLOWED_AUDIO_MIME_SET = {"audio/webm", "audio/mp4", "audio/mpeg", "audio/wav", "audio/ogg"}
+AUDIO_MIME_NORM = {
+    "audio/mp3": "audio/mpeg",
+    "audio/x-mpeg": "audio/mpeg",
+    "audio/x-wav": "audio/wav",
+    "audio/wave": "audio/wav",
+    "audio/m4a": "audio/mp4",
+    "audio/x-m4a": "audio/mp4",
+    "audio/opus": "audio/ogg",
+    "video/webm": "audio/webm",
+}
+
+
+def _read_validated_audio_upload():
+    """Validate and read an uploaded audio recording in memory (<= 10 MB)."""
+    uploaded = request.files.get("audio_file") or request.files.get("voice_file")
+    if uploaded is None:
+        return None, None, None, (jsonify({"error": "No audio recording found in upload."}), 400)
+
+    filename = (uploaded.filename or "voice_consult.webm").strip()
+    raw_mime = (uploaded.mimetype or "").split(";")[0].strip().lower()
+    raw_mime = AUDIO_MIME_NORM.get(raw_mime, raw_mime)
+
+    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    if raw_mime in ALLOWED_AUDIO_MIME_SET:
+        mime_type = raw_mime
+    elif ext in ALLOWED_AUDIO_EXT_MIMES and raw_mime in ("", "application/octet-stream"):
+        mime_type = ALLOWED_AUDIO_EXT_MIMES[ext]
+    elif ext in ALLOWED_AUDIO_EXT_MIMES and raw_mime.startswith("audio/"):
+        mime_type = ALLOWED_AUDIO_EXT_MIMES[ext]
+    else:
+        return None, None, None, (
+            jsonify({
+                "error": (
+                    f"Unsupported audio format ({raw_mime or ext or 'unknown'}). "
+                    "Allowed: audio/webm, audio/mp4, audio/mpeg, audio/wav, audio/ogg."
+                )
+            }),
+            400,
+        )
+
+    audio_bytes = uploaded.read(MAX_AUDIO_BYTES + 1)
+    if not audio_bytes:
+        return None, None, None, (jsonify({"error": "Recorded audio is empty."}), 400)
+    if len(audio_bytes) > MAX_AUDIO_BYTES:
+        return None, None, None, (jsonify({"error": "Audio recording exceeds 10 MB limit."}), 413)
+
+    return filename, mime_type, audio_bytes, None
+
+
+@app.route("/api/voice_consult", methods=["POST"])
+@limiter.limit("10 per minute")
+def api_voice_consult():
+    filename, mime_type, audio_bytes, err_resp = _read_validated_audio_upload()
+    if err_resp is not None:
+        return err_resp
+
+    language = str(request.form.get("language", "en")).strip().lower()
+    actor_type = session.get("usertype", "guest")
+    actor_id = session.get("patient_id") or session.get("username") or "guest"
+    log_audit_event(
+        actor_type,
+        str(actor_id),
+        "VOICE_CONSULT",
+        target_id=filename,
+        ip_address=request.remote_addr,
+    )
+
+    result = process_ambient_voice_consult(audio_bytes, mime_type, language=language)
+    if "error" in result and result.get("status_code"):
+        status_code = int(result.pop("status_code", 422))
+        return jsonify(result), status_code
+
+    transcript = result.get("transcript", "")
+    ext_symptoms = list(result.get("extracted_symptoms") or [])
+    ext_vitals = dict(result.get("extracted_vitals") or {})
+    mentioned_meds = list(result.get("mentioned_medicines") or [])
+    dur_sev = str(result.get("duration_and_severity") or "").strip()
+
+    # Run deterministic emergency check on spoken transcript & spoken vitals
+    emergency_hit = detect_emergency_red_flags(
+        transcript,
+        extracted_symptoms=ext_symptoms,
+        vitals=ext_vitals,
+        language=language,
+    )
+
+    if ext_symptoms:
+        existing_syms = list(session.get("extracted_symptoms") or [])
+        for s in ext_symptoms:
+            if s not in existing_syms:
+                existing_syms.append(s)
+        session["extracted_symptoms"] = existing_syms[:8]
+
+    # Merge any spoken vitals into session for SBAR / workspace continuity
+    session_vitals = dict(session.get("latest_vitals") or {"bpm": 74, "spo2": 98, "bp": "120/80", "glucose": 96})
+    if ext_vitals.get("bp_sys") is not None and ext_vitals.get("bp_dia") is not None:
+        session_vitals["bp_sys"] = int(ext_vitals["bp_sys"])
+        session_vitals["bp_dia"] = int(ext_vitals["bp_dia"])
+        session_vitals["bp"] = f"{int(ext_vitals['bp_sys'])}/{int(ext_vitals['bp_dia'])}"
+    if ext_vitals.get("glucose") is not None:
+        session_vitals["glucose"] = int(ext_vitals["glucose"])
+    session["latest_vitals"] = session_vitals
+
+    # Merge mentioned medicines into session scanned_medicines for SBAR handoff
+    if mentioned_meds:
+        existing_meds = list(session.get("scanned_medicines") or [])
+        existing_names = {str(m.get("name", "")).lower() for m in existing_meds}
+        for med_name in mentioned_meds:
+            if med_name.lower() not in existing_names:
+                existing_meds.append({
+                    "name": med_name,
+                    "generic_salt": med_name,
+                    "dosage_schedule": "Mentioned during voice consult",
+                    "food_instruction": "Verify with doctor",
+                })
+                existing_names.add(med_name.lower())
+        session["scanned_medicines"] = existing_meds[:6]
+
+    triage_ctx = dict(session.get("triage_context") or {})
+    if transcript and not transcript.startswith("[Voice audio uploaded"):
+        triage_ctx["initial_complaint"] = transcript[:180]
+    if dur_sev:
+        triage_ctx["onset_duration"] = dur_sev[:120]
+    if ext_symptoms:
+        triage_ctx["associated_symptoms"] = session.get("extracted_symptoms", ext_symptoms)[:8]
+    session["triage_context"] = triage_ctx
+
+    if emergency_hit:
+        result["emergency"] = True
+        result["urgency"] = "CRITICAL"
+        result["urgency_level"] = "Emergency"
+        result["helpline"] = emergency_hit.get("helpline", "108")
+        result["emergency_message"] = emergency_hit.get("analysis_text")
+        result["recommended_specialist"] = emergency_hit.get("recommended_specialist", "Cardiologist")
+        session["latest_urgency"] = "Emergency"
+        session["recommended_specialist"] = result["recommended_specialist"]
+    else:
+        result["emergency"] = False
+        result["urgency"] = "MODERATE" if ext_symptoms else "LOW"
+        if result.get("recommended_specialist"):
+            session["recommended_specialist"] = result["recommended_specialist"]
+
+    return jsonify(result), 200
+
+
+@app.route("/api/agent/consult", methods=["POST"])
+@limiter.limit("15 per minute")
+def api_agent_consult():
+    payload = request.get_json(silent=True) or {}
+    message = str(payload.get("message", "")).strip()
+    vitals = payload.get("vitals")
+    medicines = payload.get("medicines")
+    city = payload.get("city")
+    language = str(payload.get("language", "en")).strip().lower()
+
+    if not message and not vitals and not medicines:
+        return jsonify({
+            "error": "Please provide a clinical question, vitals, or medicines for the AI agent."
+        }), 400
+
+    ctx = _get_workspace_context()
+    patient_obj = ctx.get("patient")
+    patient_id = patient_obj.get("Patient ID") if patient_obj else None
+    trend_alerts = analyze_patient_trends(patient_id) if patient_id else None
+    care_plan = (
+        get_latest_care_plan(patient_id)
+        if patient_id
+        else session.get("guest_care_plan")
+    )
+
+    if vitals is None and isinstance(ctx.get("vitals"), dict):
+        # Use session vitals only when explicitly complete; otherwise let ML run if full vitals provided
+        vitals = payload.get("vitals")
+
+    if medicines is None and ctx.get("scanned_medicines"):
+        medicines = ctx.get("scanned_medicines")
+
+    result = clinical_orchestrator.consult(
+        message=message or "Comprehensive clinical risk & medication consultation",
+        vitals=vitals,
+        medicines=medicines,
+        city=city,
+        session_state=ctx,
+        patient_profile=patient_obj,
+        trend_alerts=trend_alerts,
+        care_plan=care_plan,
+        language=language,
+    )
+
+    review_id = None
+    if result.get("needs_physician_review"):
+        predicted_disease = result.get("prediction") or ctx["latest_ml"].get("label") or "Uncertain"
+        confidence_score = float(result.get("probability") or (float(ctx["latest_ml"].get("score", 50)) / 100.0))
+        session_ref = f"AGENT-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+        review_id = insert_clinical_review(
+            patient_id=patient_id,
+            session_ref=session_ref,
+            predicted_disease=predicted_disease,
+            confidence_score=confidence_score,
+            flag_reason=result.get("flag_reason") or "Agent clinical confidence review",
+            sbar_dict=result.get("sbar"),
+        )
+        session["needs_physician_review"] = True
+        session["flag_reason"] = result.get("flag_reason")
+        session["latest_review_id"] = review_id
+    else:
+        session["needs_physician_review"] = False
+        session["flag_reason"] = None
+
+    result["review_id"] = review_id
+
+    if result.get("recommended_specialist"):
+        session["recommended_specialist"] = result["recommended_specialist"]
+
+    actor_type = session.get("usertype", "guest")
+    actor_id = session.get("patient_id") or session.get("username") or "guest"
+    log_audit_event(
+        actor_type,
+        str(actor_id),
+        "AGENT_CONSULT",
+        target_id=str(review_id or "autonomous_consult"),
+        ip_address=request.remote_addr,
+    )
+    return jsonify(result), 200
+
+
+@app.route("/api/care_plan/generate", methods=["POST"])
+def api_generate_care_plan():
+    payload = request.get_json(silent=True) or {}
+    language = str(payload.get("language", "en")).strip().lower()
+    ctx = _get_workspace_context()
+
+    disease = str(payload.get("disease") or ctx["latest_ml"].get("label") or "Healthy").strip()
+    vitals = payload.get("vitals") or ctx.get("vitals") or {}
+    shap_drivers = payload.get("key_risk_drivers") or ctx.get("key_risk_drivers") or []
+
+    plan = generate_seven_day_care_plan(
+        disease=disease,
+        vitals=vitals,
+        shap_drivers=shap_drivers,
+        language=language,
+    )
+
+    patient_id = session.get("patient_id") if session.get("usertype") == "patient" else None
+    if patient_id:
+        saved = save_care_plan(patient_id, disease, plan)
+        return jsonify({
+            "plan_id": saved["id"],
+            "condition_focus": saved["condition_focus"],
+            "days": plan["days"],
+            "completed_days": saved["completed_days"],
+            "source": plan.get("source", "clinical_guidelines_fallback"),
+            "saved": True,
+        }), 200
+
+    # Guest mode: keep a compact copy in session
+    session["guest_care_plan"] = {
+        "condition_focus": disease,
+        "days": plan["days"],
+        "completed_days": [],
+    }
+    return jsonify({
+        "plan_id": None,
+        "condition_focus": disease,
+        "days": plan["days"],
+        "completed_days": [],
+        "source": plan.get("source", "clinical_guidelines_fallback"),
+        "saved": False,
+    }), 200
+
+
+@app.route("/api/care_plan/toggle_day", methods=["POST"])
+def api_toggle_care_plan_day():
+    payload = request.get_json(silent=True) or {}
+    plan_id = payload.get("plan_id")
+    try:
+        day = int(payload.get("day", 0))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Invalid day number."}), 400
+
+    if day < 1 or day > 7:
+        return jsonify({"error": "Day must be between 1 and 7."}), 400
+
+    if plan_id is not None:
+        updated = toggle_care_plan_day(int(plan_id), day)
+        if updated is None:
+            return jsonify({"error": "Care plan not found."}), 404
+        return jsonify({
+            "status": "ok",
+            "plan_id": int(plan_id),
+            "completed_days": updated,
+            "progress_pct": round((len(updated) / 7.0) * 100),
+        }), 200
+
+    guest_plan = session.get("guest_care_plan")
+    if not guest_plan:
+        return jsonify({"error": "No active care plan in session."}), 404
+
+    completed = set(int(d) for d in guest_plan.get("completed_days", []) if 1 <= int(d) <= 7)
+    if day in completed:
+        completed.remove(day)
+    else:
+        completed.add(day)
+    updated_list = sorted(completed)
+    guest_plan["completed_days"] = updated_list
+    session["guest_care_plan"] = guest_plan
+    return jsonify({
+        "status": "ok",
+        "plan_id": None,
+        "completed_days": updated_list,
+        "progress_pct": round((len(updated_list) / 7.0) * 100),
+    }), 200
+
+
+def _render_doctor_brief():
+    ctx = _get_workspace_context()
+    guidelines = load_guidelines()
+    patient_obj = ctx.get("patient")
+    patient_id = patient_obj.get("Patient ID") if patient_obj else None
+
+    trend_alerts = analyze_patient_trends(patient_id) if patient_id else None
+    care_plan = (
+        get_latest_care_plan(patient_id)
+        if patient_id
+        else session.get("guest_care_plan")
+    )
+
+    language = str(request.args.get("language", "en")).strip().lower()
+    sbar = build_sbar_doctor_brief(
+        ctx,
+        patient_profile=patient_obj,
+        trend_alerts=trend_alerts,
+        care_plan=care_plan,
+        language=language,
+    )
+
+    now_dt = datetime.now()
+    ref_prefix = f"PID-{patient_id}" if patient_id else "GUEST"
+    reference_id = f"MEDI-{ref_prefix}-{now_dt.strftime('%Y%m%d-%H%M')}"
+
+    actor_type = session.get("usertype", "guest")
+    actor_id = session.get("patient_id") or session.get("username") or "guest"
+    log_audit_event(
+        actor_type,
+        str(actor_id),
+        "GENERATE_DOCTOR_BRIEF",
+        target_id=reference_id,
+        ip_address=request.remote_addr,
+    )
+
+    assistant_notes = [m for m in ctx["chat_history"] if m.get("role") == "assistant"]
+    return render_template(
+        "report.html",
+        sbar=sbar,
+        reference_id=reference_id,
+        generated_at=now_dt.strftime("%Y-%m-%d %H:%M"),
+        assistant_notes=assistant_notes,
+        disclaimer=guidelines.get("standard_disclaimer", ""),
+        **ctx,
+    )
 
 
 @app.route("/generate_report")
 def generate_report():
-    ctx = _get_workspace_context()
-    guidelines = load_guidelines()
-    assistant_notes = [m for m in ctx["chat_history"] if m.get("role") == "assistant"]
-    return render_template(
-        "report.html",
-        generated_at=datetime.now().strftime("%Y-%m-%d %H:%M"),
-        assistant_notes=assistant_notes,
-        disclaimer=guidelines.get("standard_disclaimer", ""),
-        **ctx,
+    return _render_doctor_brief()
+
+
+@app.route("/doctor_brief")
+def doctor_brief():
+    return _render_doctor_brief()
+
+
+@app.route("/api/export/fhir/<patient_id>")
+def api_export_fhir(patient_id):
+    pid_clean = str(patient_id or "").strip()
+    is_guest_export = pid_clean.lower() == "guest"
+
+    if not is_guest_export:
+        if not session.get("logged_in"):
+            return jsonify({"error": "Authentication required to export patient FHIR record."}), 403
+        usertype = session.get("usertype")
+        if usertype != "admin" and str(session.get("patient_id") or "") != pid_clean:
+            return jsonify({"error": "Unauthorized to export another patient's FHIR record."}), 403
+
+        patient_obj = get_patient_by_id(pid_clean)
+        if patient_obj is None:
+            return jsonify({"error": "Patient record not found."}), 404
+        predictions = get_patient_history(pid_clean)
+        vitals_override = session.get("latest_vitals") if str(session.get("patient_id") or "") == pid_clean else None
+        scanned_meds = session.get("scanned_medicines", []) if str(session.get("patient_id") or "") == pid_clean else []
+    else:
+        ctx = _get_workspace_context()
+        patient_obj = ctx.get("patient") or {
+            "Patient ID": "guest",
+            "Name": "Guest Session Patient",
+            "Gender": "unknown",
+        }
+        latest_ml = ctx.get("latest_ml") or {}
+        predictions = [
+            {
+                "Disease": latest_ml.get("label", "Healthy"),
+                "Risk Score": latest_ml.get("score", 92.0),
+                "Date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                "Inputs": json.dumps(ctx.get("vitals") or {}),
+            }
+        ]
+        vitals_override = ctx.get("vitals")
+        scanned_meds = ctx.get("scanned_medicines", [])
+
+    bundle = build_fhir_r4_bundle(
+        patient_obj,
+        predictions,
+        scanned_meds=scanned_meds,
+        vitals_override=vitals_override,
+    )
+
+    actor_type = session.get("usertype", "guest")
+    actor_id = session.get("patient_id") or session.get("username") or "guest"
+    log_audit_event(
+        actor_type,
+        str(actor_id),
+        "EXPORT_FHIR_BUNDLE",
+        target_id=pid_clean,
+        ip_address=request.remote_addr,
+    )
+
+    safe_pid = re.sub(r"[^A-Za-z0-9_-]", "_", pid_clean) or "guest"
+    return Response(
+        json.dumps(bundle, indent=2),
+        status=200,
+        mimetype="application/fhir+json",
+        headers={
+            "Content-Disposition": f'attachment; filename="mediai_fhir_bundle_{safe_pid}.json"'
+        },
     )
 
 
@@ -709,7 +1330,16 @@ def patient_dashboard():
         flash("Session expired or invalid. Please login again.", "warning")
         return redirect(url_for("login"))
 
-    return render_template("patient_dashboard.html", patient=patient, history=history)
+    trend_analysis = analyze_patient_trends(patient_id)
+    care_plan = get_latest_care_plan(patient_id)
+
+    return render_template(
+        "patient_dashboard.html",
+        patient=patient,
+        history=history,
+        trend_analysis=trend_analysis,
+        care_plan=care_plan,
+    )
 
 
 @app.route("/patient_records/<patient_id>")
@@ -739,7 +1369,17 @@ def view_patient_records(patient_id):
         flash("Patient not found.", "danger")
         return redirect(url_for("dashboard"))
 
-    return render_template("patient_dashboard.html", patient=patient, history=history, view_only=True)
+    trend_analysis = analyze_patient_trends(patient_id)
+    care_plan = get_latest_care_plan(patient_id)
+
+    return render_template(
+        "patient_dashboard.html",
+        patient=patient,
+        history=history,
+        trend_analysis=trend_analysis,
+        care_plan=care_plan,
+        view_only=True,
+    )
 
 
 @app.route("/logout")
@@ -764,6 +1404,7 @@ def dashboard():
     total = len(patients)
     male = len([p for p in patients if p.get("Gender") == "Male"])
     female = len([p for p in patients if p.get("Gender") == "Female"])
+    clinical_reviews = fetch_clinical_reviews(limit=30)
 
     return render_template(
         "dashboard.html",
@@ -771,7 +1412,53 @@ def dashboard():
         total_patients=total,
         male_patients=male,
         female_patients=female,
+        clinical_reviews=clinical_reviews,
     )
+
+
+@app.route("/review_queue")
+def review_queue():
+    if not session.get("logged_in") or session.get("usertype") != "admin":
+        if request.accept_mimetypes.best == "application/json":
+            return jsonify({"error": "Admin authorization required."}), 403
+        flash("Admin access required for physician verification queue.", "warning")
+        return redirect(url_for("login"))
+
+    status_filter = request.args.get("status")
+    reviews = fetch_clinical_reviews(status=status_filter, limit=50)
+    return jsonify({"reviews": reviews, "count": len(reviews)}), 200
+
+
+@app.route("/api/review_queue/<int:review_id>/resolve", methods=["POST"])
+def api_resolve_review_queue(review_id):
+    if not session.get("logged_in") or session.get("usertype") != "admin":
+        return jsonify({"error": "Admin authorization required."}), 403
+
+    payload = request.get_json(silent=True) or {}
+    status = str(payload.get("status", "APPROVED")).strip().upper()
+    if status not in {"APPROVED", "OVERRIDDEN", "PENDING_REVIEW"}:
+        return jsonify({"error": "Invalid review status."}), 400
+
+    reviewer_notes = str(payload.get("reviewer_notes", "")).strip() or None
+    override_disease = str(payload.get("override_disease", "")).strip() or None
+
+    updated = resolve_clinical_review(
+        review_id,
+        status=status,
+        reviewer_notes=reviewer_notes,
+        override_disease=override_disease,
+    )
+    if updated is None:
+        return jsonify({"error": "Clinical review item not found."}), 404
+
+    log_audit_event(
+        "admin",
+        str(session.get("username") or "admin"),
+        "RESOLVE_CLINICAL_REVIEW",
+        target_id=f"{review_id}:{status}",
+        ip_address=request.remote_addr,
+    )
+    return jsonify({"status": "ok", "review": updated}), 200
 
 
 @app.route("/predict")
@@ -801,6 +1488,11 @@ def predict_result():
             recommended_specialist=result["recommended_specialist"],
             class_probabilities=result["class_probabilities"],
             key_risk_drivers=result["key_risk_drivers"],
+            traffic_light=result["traffic_light"],
+            summary_text=result["summary_text"],
+            needs_physician_review=result["needs_physician_review"],
+            flag_reason=result["flag_reason"],
+            review_id=result["review_id"],
             disease="Unified Analysis",
         )
     except Exception as e:

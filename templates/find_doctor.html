@@ -6,12 +6,12 @@
 <div class="d-flex justify-content-between align-items-center mb-4" style="flex-wrap:wrap; gap:12px;">
     <div>
         <h2 class="text-primary font-weight-bold mb-1">
-            <i class="fas fa-user-md mr-2"></i>Find a Specialist &amp; Schedule Consultation
+            <i class="fas fa-user-md mr-2"></i><span data-i18n data-en="Find a Specialist &amp; Schedule Consultation" data-te="నిపుణులైన డాక్టర్‌ను కనుగొని అపాయింట్‌మెంట్ బుక్ చేయండి">Find a Specialist &amp; Schedule Consultation</span>
         </h2>
-        <p class="text-muted mb-0">Doctors are ranked by verified patient rating and clinical experience.</p>
+        <p class="text-muted mb-0" data-i18n data-en="Doctors are ranked by verified patient rating and clinical experience." data-te="అనుభవం మరియు రోగుల రేటింగ్ ఆధారంగా డాక్టర్లు చూపబడతారు.">Doctors are ranked by verified patient rating and clinical experience.</p>
     </div>
     <a href="{{ url_for('home') }}" class="btn btn-outline-secondary">
-        <i class="fas fa-arrow-left"></i> Back to Workspace
+        <i class="fas fa-arrow-left"></i> <span data-i18n data-en="Back to Workspace" data-te="హోమ్‌కు వెళ్ళండి">Back to Workspace</span>
     </a>
 </div>
 
@@ -50,9 +50,9 @@
     <div class="card-body">
         <form action="{{ url_for('find_doctor') }}" method="POST" class="row align-items-center" style="row-gap:12px;">
             <div class="col-md-3">
-                <label for="city" style="font-size:12px; font-weight:600; color:#475569;">City / Location</label>
+                <label for="city" style="font-size:12px; font-weight:600; color:#475569;" data-i18n data-en="City / Location" data-te="నగరం / ప్రాంతం">City / Location</label>
                 <select name="city" id="city" class="form-control">
-                    <option value="">All Cities</option>
+                    <option value="" data-i18n data-en="All Cities" data-te="అన్ని నగరాలు">All Cities</option>
                     {% for city in cities %}
                     <option value="{{ city }}" {% if city==selected_city %}selected{% endif %}>{{ city }}</option>
                     {% endfor %}
@@ -60,9 +60,9 @@
             </div>
 
             <div class="col-md-4">
-                <label for="specialization" style="font-size:12px; font-weight:600; color:#475569;">Medical Specialization</label>
+                <label for="specialization" style="font-size:12px; font-weight:600; color:#475569;" data-i18n data-en="Medical Specialization" data-te="వైద్య విభాగం">Medical Specialization</label>
                 <select name="specialization" id="specialization" class="form-control">
-                    <option value="">All Specializations</option>
+                    <option value="" data-i18n data-en="All Specializations" data-te="అన్ని విభాగాలు">All Specializations</option>
                     {% for spec in specializations %}
                     <option value="{{ spec }}" {% if spec==selected_spec %}selected{% endif %}>{{ spec }}</option>
                     {% endfor %}
@@ -70,13 +70,13 @@
             </div>
 
             <div class="col-md-3">
-                <label for="quick-doc-filter" style="font-size:12px; font-weight:600; color:#475569;">Quick Filter (Name / Hospital)</label>
-                <input type="text" id="quick-doc-filter" class="form-control" placeholder="Type doctor or hospital...">
+                <label for="quick-doc-filter" style="font-size:12px; font-weight:600; color:#475569;" data-i18n data-en="Quick Filter (Name / Hospital)" data-te="త్వరిత శోధన (పేరు / ఆసుపత్రి)">Quick Filter (Name / Hospital)</label>
+                <input type="text" id="quick-doc-filter" class="form-control" data-i18n-placeholder data-en-ph="Type doctor or hospital..." data-te-ph="డాక్టర్ లేదా ఆసుపత్రి పేరు టైప్ చేయండి..." placeholder="Type doctor or hospital...">
             </div>
 
             <div class="col-md-2" style="padding-top:20px; display:flex; gap:8px;">
                 <button type="submit" class="btn btn-primary" style="flex:1;">
-                    <i class="fas fa-search"></i> Search
+                    <i class="fas fa-search"></i> <span data-i18n data-en="Search" data-te="వెతకండి">Search</span>
                 </button>
                 {% if selected_city or selected_spec %}
                 <a href="{{ url_for('find_doctor') }}" class="btn btn-outline-secondary" title="Reset filters">
@@ -126,7 +126,7 @@
                             data-spec="{{ doctor['Doctor Specialization'] }}"
                             data-hospital="{{ doctor['Hospital'] }}"
                             data-location="{{ doctor['Hospital Location'] }}">
-                        <i class="fas fa-calendar-plus"></i> Book Consultation
+                        <i class="fas fa-calendar-plus"></i> <span data-i18n data-en="Book Consultation" data-te="అపాయింట్‌మెంట్ బుక్ చేయండి">Book Consultation</span>
                     </button>
                 </div>
             </div>
@@ -135,15 +135,15 @@
     </div>
     {% else %}
     <div class="card text-center p-5">
-        <h4 class="text-primary mb-2"><i class="fas fa-info-circle mr-2"></i>No doctors found matching your criteria.</h4>
-        <p class="text-muted mb-0">Try selecting a different city or specialization.</p>
+        <h4 class="text-primary mb-2"><i class="fas fa-info-circle mr-2"></i><span data-i18n data-en="No doctors found matching your criteria." data-te="మీ శోధనకు సరిపోయే డాక్టర్లు కనబడలేదు.">No doctors found matching your criteria.</span></h4>
+        <p class="text-muted mb-0" data-i18n data-en="Try selecting a different city or specialization." data-te="దయచేసి వేరే నగరం లేదా విభాగాన్ని ఎంచుకోండి.">Try selecting a different city or specialization.</p>
     </div>
     {% endif %}
 {% else %}
     <div class="card text-center p-5 text-muted">
         <i class="fas fa-user-md fa-4x mb-3" style="opacity:0.25;"></i>
-        <h4 style="color:#0c2340;">Select a City or Specialization Above</h4>
-        <p class="mb-0">Or click <strong>Schedule Consultation</strong> from the AI workspace to auto-preselect your matched specialist.</p>
+        <h4 style="color:#0c2340;" data-i18n data-en="Select a City or Specialization Above" data-te="పైన నగరం లేదా వైద్య విభాగాన్ని ఎంచుకోండి">Select a City or Specialization Above</h4>
+        <p class="mb-0" data-i18n data-en="Or click Schedule Consultation from the AI workspace to auto-preselect your matched specialist." data-te="లేదా AI హోమ్‌పేజీ నుండి సూచించిన వైద్యుని నేరుగా ఎంచుకోండి.">Or click <strong>Schedule Consultation</strong> from the AI workspace to auto-preselect your matched specialist.</p>
     </div>
 {% endif %}
 
@@ -151,7 +151,7 @@
 <div class="mediai-modal-backdrop" id="booking-modal-backdrop" aria-hidden="true">
     <div class="mediai-modal" style="max-width:480px;" role="dialog" aria-modal="true">
         <div class="mediai-modal-header">
-            <h3><i class="fas fa-calendar-check text-primary mr-2"></i>Schedule Consultation</h3>
+            <h3><i class="fas fa-calendar-check text-primary mr-2"></i><span data-i18n data-en="Schedule Consultation" data-te="అపాయింట్‌మెంట్ నమోదు చేయండి">Schedule Consultation</span></h3>
             <button type="button" class="modal-close-btn" id="btn-close-booking">&times;</button>
         </div>
         <div class="mediai-modal-body">
@@ -162,11 +162,11 @@
                 <input type="hidden" id="book-doc-hospital">
                 <input type="hidden" id="book-doc-location">
                 <div class="form-group">
-                    <label for="book-date">Preferred Date</label>
+                    <label for="book-date" data-i18n data-en="Preferred Date" data-te="కావలసిన తేదీ">Preferred Date</label>
                     <input type="date" id="book-date" class="form-control" required>
                 </div>
                 <div class="form-group">
-                    <label for="book-time">Preferred Time Slot</label>
+                    <label for="book-time" data-i18n data-en="Preferred Time Slot" data-te="సమయం ఎంచుకోండి">Preferred Time Slot</label>
                     <select id="book-time" class="form-control" required>
                         <option value="09:30 AM">09:30 AM</option>
                         <option value="11:00 AM">11:00 AM</option>
@@ -175,13 +175,13 @@
                     </select>
                 </div>
                 <div class="form-group">
-                    <label for="book-notes">Symptom / Triage Notes (Optional)</label>
-                    <textarea id="book-notes" class="form-control" rows="2" placeholder="Share brief symptoms or questions for the specialist..."></textarea>
+                    <label for="book-notes" data-i18n data-en="Symptom / Triage Notes (Optional)" data-te="లక్షణాల వివరాలు (ఐచ్ఛికం)">Symptom / Triage Notes (Optional)</label>
+                    <textarea id="book-notes" class="form-control" rows="2" data-i18n-placeholder data-en-ph="Share brief symptoms or questions for the specialist..." data-te-ph="డాక్టర్ కోసం మీ లక్షణాలు లేదా ప్రశ్నలను ఇక్కడ వ్రాయండి..." placeholder="Share brief symptoms or questions for the specialist..."></textarea>
                 </div>
                 <div id="booking-feedback" style="display:none;" class="mediai-alert"></div>
                 <div style="display:flex; justify-content:flex-end; gap:10px;">
-                    <button type="button" class="btn btn-outline-secondary" id="btn-cancel-booking">Cancel</button>
-                    <button type="submit" class="btn btn-primary" id="btn-confirm-booking">Confirm Slot</button>
+                    <button type="button" class="btn btn-outline-secondary" id="btn-cancel-booking" data-i18n data-en="Cancel" data-te="రద్దు చేయండి">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="btn-confirm-booking" data-i18n data-en="Confirm Slot" data-te="బుకింగ్ నిర్ధారించండి">Confirm Slot</button>
                 </div>
             </form>
         </div>

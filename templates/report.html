@@ -1,207 +1,208 @@
 {% extends "base.html" %}
 
-{% block title %}MediAI — Clinical Summary Report{% endblock %}
+{% block title %}MediAI — Doctor Visit Brief (SBAR){% endblock %}
 
-{% block head_extra %}
-<style>
-@media print {
-    .mediai-topbar,
-    .mediai-footer,
-    .report-actions-bar {
-        display: none !important;
-    }
-    body {
-        background: #ffffff !important;
-    }
-    .page-container {
-        margin: 0 !important;
-        padding: 0 !important;
-        max-width: 100% !important;
-    }
-    .card {
-        box-shadow: none !important;
-        border: 1px solid #cbd5e1 !important;
-    }
-}
-</style>
-{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 report-actions-bar" style="flex-wrap:wrap; gap:12px;">
+    <div>
+        <h2 class="text-primary font-weight-bold mb-1" data-i18n
+            data-en="Doctor Visit Brief (SBAR Clinical Handoff)"
+            data-te="డాక్టర్ సందర్శన సారాంశం (SBAR క్లినికల్ షీట్)">
+            Doctor Visit Brief (SBAR Clinical Handoff)
+        </h2>
+        <p class="text-muted mb-0" style="font-size:15px;" data-i18n
+           data-en="One-page structured summary ready to print or save as PDF for your doctor visit."
+           data-te="మీ డాక్టర్‌కు చూపించడానికి ప్రింట్ లేదా PDF చేయగల 1-పేజీ సారాంశం.">
+            One-page structured summary ready to print or save as PDF for your doctor visit.
+        </p>
+    </div>
+    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <a href="{{ url_for('home') }}" class="btn btn-outline-secondary">
+            <i class="fas fa-arrow-left"></i>
+            <span data-i18n data-en="Back to Home" data-te="హోమ్">Back to Home</span>
+        </a>
+        <a href="{{ url_for('find_doctor', specialization=sbar.recommendation.recommended_specialist) }}" class="btn btn-outline-primary">
+            <i class="fas fa-user-md"></i>
+            <span>Consult {{ sbar.recommendation.recommended_specialist }}</span>
+        </a>
+        <button type="button" onclick="window.print()" class="btn btn-primary">
+            <i class="fas fa-print"></i>
+            <span data-i18n data-en="Print / Save PDF" data-te="ప్రింట్ / PDF సేవ్">Print / Save PDF</span>
+        </button>
+    </div>
+</div>
 
-{% block main %}
-<div class="page-container">
-    <div class="d-flex justify-content-between align-items-center mb-4 report-actions-bar" style="flex-wrap: wrap; gap: 12px;">
+<div class="sbar-sheet">
+    <!-- Clinical Handoff Header -->
+    <div class="sbar-header">
         <div>
-            <h2 class="text-primary font-weight-bold mb-1">
-                <i class="fas fa-file-medical-alt mr-2"></i>Clinical Summary Report
-            </h2>
-            <p class="text-muted mb-0">Combined AI Symptom Triage, Vital Telemetry &amp; 13-Feature ML Risk Assessment</p>
+            <div style="font-size:20px; font-weight:800; color:#0f766e;">
+                MediAI Clinical Handoff &mdash; SBAR Summary
+            </div>
+            <div style="font-size:13.5px; color:#475569; margin-top:3px;">
+                <strong>Ref ID:</strong> {{ reference_id }} &middot;
+                <strong>Generated:</strong> {{ generated_at }} &middot;
+                <strong>Patient:</strong> {{ sbar.background.demographics.name }}
+                {% if sbar.background.demographics.patient_id != 'GUEST' %}(#{{ sbar.background.demographics.patient_id }}){% endif %}
+            </div>
         </div>
-        <div style="display:flex; gap:10px; flex-wrap:wrap;">
-            <a href="{{ url_for('home') }}" class="btn btn-outline-secondary">
-                <i class="fas fa-arrow-left"></i> Back to Workspace
-            </a>
-            <a href="{{ url_for('find_doctor', specialization=recommended_specialist) }}" class="btn btn-outline-primary">
-                <i class="fas fa-user-md"></i> Consult {{ recommended_specialist }}
-            </a>
-            <button type="button" onclick="window.print()" class="btn btn-primary">
-                <i class="fas fa-print"></i> Print / Save PDF
-            </button>
+
+        <div style="display:flex; align-items:center; gap:12px;">
+            <span class="badge {% if sbar.situation.urgency_level in ['High', 'Emergency'] %}badge-danger{% elif sbar.situation.urgency_level == 'Moderate' %}badge-warning{% else %}badge-success{% endif %}"
+                  style="font-size:13px; padding:6px 12px;">
+                Urgency: {{ sbar.situation.urgency_level }}
+            </span>
+            <!-- Deterministic Inline SVG Verification Matrix Badge -->
+            <svg width="46" height="46" viewBox="0 0 46 46" aria-label="Document Reference Badge" style="border:1px solid #cbd5e1; border-radius:6px; padding:3px; background:#fff;">
+                <rect x="3" y="3" width="12" height="12" fill="#0f766e"/>
+                <rect x="6" y="6" width="6" height="6" fill="#fff"/>
+                <rect x="31" y="3" width="12" height="12" fill="#0f766e"/>
+                <rect x="34" y="6" width="6" height="6" fill="#fff"/>
+                <rect x="3" y="31" width="12" height="12" fill="#0f766e"/>
+                <rect x="6" y="34" width="6" height="6" fill="#fff"/>
+                <rect x="19" y="5" width="4" height="4" fill="#0f172a"/>
+                <rect x="25" y="11" width="4" height="4" fill="#0f172a"/>
+                <rect x="18" y="18" width="10" height="10" fill="#0f766e"/>
+                <rect x="31" y="21" width="6" height="6" fill="#0f172a"/>
+                <rect x="20" y="33" width="6" height="6" fill="#0f172a"/>
+                <rect x="32" y="32" width="9" height="9" fill="#0f766e"/>
+            </svg>
         </div>
     </div>
 
-    <div class="card">
-        <div class="card-header d-flex justify-content-between align-items-center" style="flex-wrap: wrap; gap: 10px;">
-            <div>
-                <h3 class="card-title mb-0" style="color:#0c2340;">MediAI Automated Clinical Dossier</h3>
-                <small class="text-muted">Generated: {{ generated_at }}</small>
-            </div>
-            <span class="badge badge-info" style="font-size:12px;">
-                {% if patient %}Patient Record #{{ patient['Patient ID'] }}{% else %}Guest Demo Assessment{% endif %}
-            </span>
+    <!-- Vitals Strip -->
+    <div class="summary-tiles-grid mb-3" style="grid-template-columns: repeat(4, 1fr);">
+        <div class="summary-tile" style="padding:8px;">
+            <div class="summary-tile-value" style="font-size:15px;">{{ sbar.assessment.vitals.bp }}</div>
+            <div class="summary-tile-label">BP (mmHg)</div>
         </div>
+        <div class="summary-tile" style="padding:8px;">
+            <div class="summary-tile-value" style="font-size:15px;">{{ sbar.assessment.vitals.bpm }} bpm</div>
+            <div class="summary-tile-label">Heart Rate</div>
+        </div>
+        <div class="summary-tile" style="padding:8px;">
+            <div class="summary-tile-value" style="font-size:15px;">{{ sbar.assessment.vitals.glucose }} mg/dL</div>
+            <div class="summary-tile-label">Fasting Sugar</div>
+        </div>
+        <div class="summary-tile" style="padding:8px;">
+            <div class="summary-tile-value" style="font-size:15px;">{{ sbar.assessment.vitals.spo2 }}%</div>
+            <div class="summary-tile-label">SpO2</div>
+        </div>
+    </div>
 
-        <div class="card-body">
-            <!-- Demographics & Session -->
-            <div class="row mb-4">
-                <div class="col-md-6">
-                    <h5 class="text-primary mb-2"><i class="fas fa-user-circle mr-1"></i> Patient Overview</h5>
-                    {% if patient %}
-                        <p class="mb-1"><strong>Name:</strong> {{ patient['Name'] }}</p>
-                        <p class="mb-1"><strong>Age / Gender:</strong> {{ patient['Age'] }} yrs / {{ patient['Gender'] }}</p>
-                        <p class="mb-1"><strong>Blood Group:</strong> {{ patient.get('Blood Group', 'N/A') }}</p>
-                        <p class="mb-0"><strong>Location:</strong> {{ patient.get('City/Village', 'N/A') }}</p>
-                    {% else %}
-                        <p class="mb-1"><strong>Session Mode:</strong> Guest Demo Mode</p>
-                        <p class="mb-1"><strong>Active Specialist Target:</strong> {{ recommended_specialist }}</p>
-                        <p class="mb-0"><strong>Urgency Tier:</strong> {{ latest_urgency }}</p>
-                    {% endif %}
-                </div>
+    <!-- 4 Standard SBAR Sections -->
+    <div class="sbar-grid">
+        <!-- S — Situation -->
+        <section class="sbar-box">
+            <div class="sbar-box-header">
+                <span class="sbar-letter">S</span>
+                <span>Situation</span>
+            </div>
+            <p style="margin:0 0 8px; font-size:14.5px; color:#0f172a;">{{ sbar.situation.summary }}</p>
+            <div style="font-size:13.5px; color:#334155;">
+                <strong>Complaints:</strong> {{ sbar.situation.chief_complaints|join(', ') if sbar.situation.chief_complaints else 'General Checkup' }}<br>
+                <strong>Duration:</strong> {{ sbar.situation.duration }} &middot;
+                <strong>Severity:</strong> {{ sbar.situation.severity }}
+            </div>
+        </section>
 
-                <div class="col-md-6">
-                    <h5 class="text-primary mb-2"><i class="fas fa-heartbeat mr-1"></i> Recorded Vital Signs</h5>
-                    <div class="summary-tiles-grid" style="margin-bottom:0;">
-                        <div class="summary-tile">
-                            <div class="summary-tile-value">{{ vitals.bpm }} bpm</div>
-                            <div class="summary-tile-label">Heart Rate</div>
-                        </div>
-                        <div class="summary-tile">
-                            <div class="summary-tile-value">{{ vitals.bp }}</div>
-                            <div class="summary-tile-label">BP (mmHg)</div>
-                        </div>
-                        <div class="summary-tile">
-                            <div class="summary-tile-value">{{ vitals.spo2 }}%</div>
-                            <div class="summary-tile-label">SpO2</div>
-                        </div>
+        <!-- B — Background -->
+        <section class="sbar-box">
+            <div class="sbar-box-header">
+                <span class="sbar-letter">B</span>
+                <span>Background</span>
+            </div>
+            <div style="font-size:13.5px; color:#334155; margin-bottom:6px;">
+                <strong>Age / Gender / Blood:</strong>
+                {{ sbar.background.demographics.age }} yrs / {{ sbar.background.demographics.gender }} / {{ sbar.background.demographics.blood_group }}<br>
+                <strong>Medical History:</strong> {{ sbar.background.medical_history }}
+            </div>
+            {% if sbar.background.medications %}
+            <div style="font-size:13px; margin-bottom:6px;">
+                <strong>Scanned Medicines:</strong>
+                {% for med in sbar.background.medications %}
+                    <span class="badge badge-info">{{ med.name }}{% if med.food_instruction %} ({{ med.food_instruction }}){% endif %}</span>
+                {% endfor %}
+            </div>
+            {% endif %}
+            {% if sbar.background.trend_alerts %}
+            <div style="font-size:13px; color:#92400e;">
+                <strong>Longitudinal Trends:</strong>
+                {% for t in sbar.background.trend_alerts[:2] %}
+                    <div>&bull; {{ t.message }}</div>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </section>
+
+        <!-- A — Assessment -->
+        <section class="sbar-box">
+            <div class="sbar-box-header">
+                <span class="sbar-letter">A</span>
+                <span>Assessment</span>
+            </div>
+            <p style="margin:0 0 8px; font-size:14px; color:#0f172a;">
+                <strong>ML Screening:</strong> {{ sbar.assessment.ml_prediction }} ({{ sbar.assessment.ml_risk_score }}%)<br>
+                {{ sbar.assessment.clinical_note }}
+            </p>
+            {% if sbar.assessment.shap_drivers %}
+            <div style="margin-bottom:8px;">
+                <div style="font-size:12.5px; font-weight:700; color:#475569; margin-bottom:4px;">Top SHAP Risk Drivers:</div>
+                {% set max_imp = (sbar.assessment.shap_drivers | map(attribute='impact') | max) or 0.01 %}
+                {% for d in sbar.assessment.shap_drivers[:4] %}
+                <div style="margin-bottom:4px; font-size:12.5px;">
+                    <div class="d-flex justify-content-between">
+                        <span><strong>{{ d.label }}</strong> ({{ d.value }}{% if d.unit %} {{ d.unit }}{% endif %})</span>
+                        <span class="{% if d.direction == 'increases_risk' %}text-danger{% else %}text-success{% endif %} font-weight-bold">
+                            {% if d.direction == 'increases_risk' %}+{% else %}-{% endif %}{{ (d.impact * 100)|round(1) }}%
+                        </span>
                     </div>
-                    <p class="mt-2 mb-0 text-muted" style="font-size:12.5px;">
-                        <strong>Fasting Glucose:</strong> {{ vitals.glucose }} mg/dL
-                    </p>
-                </div>
-            </div>
-
-            <hr style="border:0; border-top:1px solid #e2e8f0; margin:18px 0;">
-
-            <!-- Extracted Symptoms & AI Assistant Evaluation -->
-            <div class="mb-4">
-                <h5 class="text-primary mb-2"><i class="fas fa-tags mr-1"></i> Extracted Symptoms &amp; AI Triage</h5>
-                <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
-                    {% for tag in extracted_symptoms %}
-                        <span class="symptom-chip">{{ tag }}</span>
-                    {% else %}
-                        <span class="text-muted">No specific symptoms extracted yet.</span>
-                    {% endfor %}
-                </div>
-
-                {% if assistant_notes %}
-                    {% for note in assistant_notes %}
-                        <div class="ai-eval-card urgency-{{ note.urgency_level|lower }} mb-3">
-                            <div class="ai-eval-top">
-                                <span class="ai-eval-heading">AI Evaluation ({{ note.timestamp }})</span>
-                                <div class="ai-eval-badges">
-                                    <span class="urgency-badge urgency-{{ note.urgency_level|lower }}">Urgency: {{ note.urgency_level }}</span>
-                                    <span class="specialist-pill">{{ note.recommended_specialist }}</span>
-                                </div>
-                            </div>
-                            <div class="ai-eval-body mb-0">{{ note.analysis_text }}</div>
-                        </div>
-                    {% endfor %}
-                {% else %}
-                    <p class="text-muted">No AI chat evaluation recorded in this session.</p>
-                {% endif %}
-            </div>
-
-            <hr style="border:0; border-top:1px solid #e2e8f0; margin:18px 0;">
-
-            <!-- ML Risk Prediction Summary -->
-            <div class="mb-4">
-                <h5 class="text-primary mb-2"><i class="fas fa-brain mr-1"></i> 13-Feature ML Risk Prediction</h5>
-                <div class="mediai-alert {% if latest_ml.label == 'Healthy' %}alert-success{% else %}alert-warning{% endif %}">
-                    <div>
-                        <strong>Latest ML Classification:</strong> {{ latest_ml.label }}
-                        &middot; <strong>Confidence:</strong> {{ latest_ml.score }}%
-                        &middot; <strong>Recommended Specialist:</strong> {{ recommended_specialist }}
+                    <div class="xai-bar-track" style="height:5px;">
+                        <div class="xai-bar-fill {{ d.direction }}" style="width: {{ ((d.impact / max_imp) * 100)|round(0)|int if max_imp > 0 else 20 }}%;"></div>
                     </div>
                 </div>
-
-                {% if history %}
-                <div class="table-responsive mt-3">
-                    <table class="table">
-                        <thead>
-                            <tr>
-                                <th>Date &amp; Time</th>
-                                <th>Predicted Condition</th>
-                                <th>Confidence</th>
-                                <th>Clinical Inputs</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for item in history[-5:]|reverse %}
-                            <tr>
-                                <td>{{ item.Date }}</td>
-                                <td class="font-weight-bold">{{ item.Disease }}</td>
-                                <td>{{ item['Risk Score'] }}%</td>
-                                <td><small class="text-muted">{{ item.get('Inputs', '-') }}</small></td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-                {% endif %}
-            </div>
-
-            {% if appointments %}
-            <hr style="border:0; border-top:1px solid #e2e8f0; margin:18px 0;">
-            <div class="mb-4">
-                <h5 class="text-primary mb-2"><i class="fas fa-calendar-check mr-1"></i> Scheduled Consultations</h5>
-                <div class="table-responsive">
-                    <table class="table">
-                        <thead>
-                            <tr>
-                                <th>Reference</th>
-                                <th>Specialist</th>
-                                <th>Hospital &amp; Location</th>
-                                <th>Slot</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for appt in appointments|reverse %}
-                            <tr>
-                                <td><span class="badge badge-success">{{ appt.reference }}</span></td>
-                                <td><strong>{{ appt.doctor_name }}</strong> ({{ appt.specialization }})</td>
-                                <td>{{ appt.hospital }}, {{ appt.location }}</td>
-                                <td>{{ appt.slot_date }} at {{ appt.slot_time }}</td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
+                {% endfor %}
             </div>
             {% endif %}
 
-            <div class="ai-disclaimer">
-                <i class="fas fa-info-circle" style="margin-top:2px;"></i>
-                <span>{{ disclaimer }}</span>
+            {% if sbar.assessment.abnormal_markers %}
+            <div style="font-size:12.5px; color:#9a3412;">
+                <strong>Abnormal Lab Markers:</strong>
+                {% for m in sbar.assessment.abnormal_markers[:3] %}
+                    <div>&bull; {{ m.marker }}: {{ m.value }} (Ref: {{ m.reference_range }})</div>
+                {% endfor %}
             </div>
-        </div>
+            {% endif %}
+        </section>
+
+        <!-- R — Recommendation -->
+        <section class="sbar-box">
+            <div class="sbar-box-header">
+                <span class="sbar-letter">R</span>
+                <span>Recommendation</span>
+            </div>
+            <div style="font-size:14px; color:#0f172a; margin-bottom:8px;">
+                <strong>Suggested Specialist:</strong> {{ sbar.recommendation.recommended_specialist }}<br>
+                <strong>7-Day Care Plan:</strong> {{ sbar.recommendation.care_plan_status }}<br>
+                <strong>Action:</strong> {{ sbar.recommendation.next_steps }}
+            </div>
+
+            <div class="sbar-questions-box">
+                <div style="font-weight:800; font-size:13.5px; color:#134e4a; margin-bottom:5px;">
+                    <i class="fas fa-comments mr-1"></i> Questions to Ask Your Doctor
+                </div>
+                <ol style="margin:0; padding-left:18px; font-size:13px; color:#1e293b;">
+                    {% for q in sbar.recommendation.doctor_questions %}
+                    <li style="margin-bottom:3px;">{{ q }}</li>
+                    {% endfor %}
+                </ol>
+            </div>
+        </section>
+    </div>
+
+    <div class="ai-disclaimer" style="font-size:12px; padding:8px 12px;">
+        <i class="fas fa-info-circle" style="margin-top:2px;"></i>
+        <span>{{ disclaimer }}</span>
     </div>
 </div>
 {% endblock %}
